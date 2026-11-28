@@ -42,6 +42,7 @@ export 'cardio_stager.dart'
         cleanBeatDiffsInWindowForTest,
         windowRmssdRkForTest;
 export 'stage_ranges.dart';
+export 'hmm_stager.dart';
 export 'cardio_row_cache.dart';
 export 'epoch_rows.dart';
 export 'causal_stager.dart';

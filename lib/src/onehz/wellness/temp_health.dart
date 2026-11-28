@@ -265,3 +265,57 @@ Metric<List<OvulationEvent>> menstrualCoverline(
         'RELATIVE temp ADC). NEVER a forward fertility prediction.',
   );
 }
+
+/// Per-night "is this date in the SECOND HALF of the cycle it belongs to",
+/// parallel to [dates]. All-false when there is nothing to count from.
+///
+/// Each date walks back to its NEAREST PRECEDING logged start — NOT through
+/// `getCycle`, which counts from the LAST start only and therefore produces
+/// nonsense for every historical day. The cycle's length is the gap to the NEXT
+/// logged start; the still-open cycle uses the median of her own completed
+/// gaps (15 to 60 days), and with no completed cycle there is no length to use,
+/// so the open cycle contributes nothing rather than a guess. One completed
+/// cycle is enough to give the open one a length.
+///
+/// A date more than 1.5 cycles past its start is a lapse in logging, not a
+/// four-week luteal phase — it stops counting.
+List<bool> lutealFlags(List<String> dates, List<String> cycleStartDates) {
+  final out = List<bool>.filled(dates.length, false);
+  // Labels parsed as UTC midnight, as in [_isNextDay]: at local midnight a
+  // span holding the 23 h spring-forward day floors one day short in `inDays`,
+  // which shortens that cycle and moves its midpoint night.
+  DateTime? day(String s) => DateTime.tryParse('${s}T00:00:00Z');
+  final starts = <DateTime>[
+    for (final s in cycleStartDates)
+      if (day(s) != null) day(s)!,
+  ]..sort();
+  if (starts.isEmpty) return out;
+
+  final gaps = <double>[
+    for (var i = 1; i < starts.length; i++)
+      starts[i].difference(starts[i - 1]).inDays.toDouble(),
+  ].where((g) => g >= 15 && g <= 60).toList();
+  final medianGap = median(gaps);
+
+  for (var i = 0; i < dates.length; i++) {
+    final d = day(dates[i]);
+    if (d == null) continue;
+    // Nearest PRECEDING start (inclusive: the start day is cycle day 1).
+    var si = -1;
+    for (var k = 0; k < starts.length; k++) {
+      if (starts[k].isAfter(d)) break;
+      si = k;
+    }
+    if (si < 0) continue; // before she ever logged — nothing to count from
+    final elapsed = d.difference(starts[si]).inDays;
+    // Closed cycle → its own measured length. Open cycle → her median, if she
+    // has one.
+    final len = si + 1 < starts.length
+        ? starts[si + 1].difference(starts[si]).inDays.toDouble()
+        : medianGap;
+    if (len == null || len < 15) continue;
+    if (elapsed > 1.5 * len) continue; // stale log, not a long luteal phase
+    if (elapsed >= len / 2) out[i] = true;
+  }
+  return out;
+}
