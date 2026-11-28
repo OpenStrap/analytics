@@ -273,8 +273,9 @@ Metric<List<OvulationEvent>> menstrualCoverline(
 /// `getCycle`, which counts from the LAST start only and therefore produces
 /// nonsense for every historical day. The cycle's length is the gap to the NEXT
 /// logged start; the still-open cycle uses the median of her own completed
-/// gaps, and with fewer than two completed cycles there is no length to use, so
-/// the open cycle contributes nothing rather than a guess.
+/// gaps (15 to 60 days), and with no completed cycle there is no length to use,
+/// so the open cycle contributes nothing rather than a guess. One completed
+/// cycle is enough to give the open one a length.
 ///
 /// A date more than 1.5 cycles past its start is a lapse in logging, not a
 /// four-week luteal phase — it stops counting.

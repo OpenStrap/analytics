@@ -52,7 +52,7 @@ void main() {
       SleepState.rem => 'rem',
     }).toList();
     final cleaned = applyAasmWakeRule(labels);
-    expect(cleaned.sublist(30, 40).where((l) => l == 'wake').length, lessThan(10),
+    expect(cleaned.sublist(30, 40).where((l) => l == 'wake').length, 0,
         reason: 'a 10 s wake burst is an arousal, not wake');
   });
 

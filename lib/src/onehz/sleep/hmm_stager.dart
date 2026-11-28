@@ -92,6 +92,8 @@ class SleepStageAnalyzer {
     List<double> skinTempHistory = const [],
     List<double> enmoHistory = const [],
   }) {
+    // Describes tonight only: an analyzer run for a later night starts clear.
+    atypicalNight = false;
     double? medianOf(List<double> xs) {
       final v = xs.where((x) => x.isFinite && x > 0).toList()..sort();
       if (v.isEmpty) return null;
@@ -201,12 +203,13 @@ class SleepStageAnalyzer {
     }
   }
 
-  /// Motion (and thermal) baseline from the STABLE CORE of the night — the
+  /// Motion baseline from the STABLE CORE of the night — the
   /// middle 50 % by elapsed time — NOT the first 120 min. The opening window
   /// contains settling-in / turning over and is systematically more active, so
   /// a median taken from it would overstate the person's normal sleep motion
   /// and the wake-vs-arousal threshold would sit too high. HR/RMSSD keep the
-  /// opening-window baseline (autonomic settling is exactly what we want there).
+  /// opening-window baseline (autonomic settling is exactly what we want there),
+  /// and so does skin temperature ([computeBaseline] sets it).
   /// Missing ENMO (0 sentinel) is excluded — never "still".
   void computeMotionBaseline(List<Map<String, dynamic>> nightData) {
     if (nightData.length < 10) return;

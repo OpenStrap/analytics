@@ -28,4 +28,10 @@ void main() {
   test('one logged start has no length to count with', () {
     expect(lutealFlags(['2026-02-20'], ['2026-01-01']), [false]);
   });
+
+  test('one completed cycle is enough to give the open cycle a length', () {
+    // starts 01-01 and 01-29: one 28-day gap, open cycle from 01-29
+    expect(lutealFlags(['2026-02-11', '2026-02-12'], ['2026-01-01', '2026-01-29']),
+        [false, true]);
+  });
 }
