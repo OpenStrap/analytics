@@ -127,4 +127,26 @@ void main() {
     final y = [for (var i = 0; i < 256; i++) math.sin(i * 0.9) + 0.3 * math.cos(i * 2.1)];
     _expectClose(t, y, [for (var k = 1; k < 120; k++) k / 256]);
   });
+
+  test('incremental agrees with batch at Nyquist: no residue/residue power', () {
+    final t = [for (var i = 0; i < 256; i++) i.toDouble()];
+    final y = [for (var i = 0; i < 256; i++) i.isEven ? 1.0 : -1.0];
+    final inc = IncrementalLombScargle([0.5]).sync(t, y)!.spectrum.single.psd;
+    final batch = lombScargle(t, y, [0.5])!.spectrum.single.psd;
+    expect(inc, closeTo(batch, 1e-9 * batch));
+  });
+
+  test('a NaN in the grid costs its own bin, not every bin after it', () {
+    final b = _beats(1500, 5);
+    final grid = [for (var k = 1; k <= 200; k++) k * 0.002];
+    grid[1] = double.nan;
+    final got = lombScargle(b.t, b.y, grid)!.spectrum;
+    final want = _reference(b.t, b.y, grid);
+    expect(got[1].psd.isNaN, isTrue);
+    for (var k = 0; k < grid.length; k++) {
+      if (k == 1) continue;
+      expect(got[k].psd, closeTo(want[k], 1e-9 * want[k].abs() + 1e-12),
+          reason: 'bin $k');
+    }
+  });
 }

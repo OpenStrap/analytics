@@ -447,16 +447,18 @@ LombScargle? lombScargle(List<double> t, List<double> y, List<double> freqsHz) {
   final step = m > 1 ? freqsHz[1] - freqsHz[0] : 0.0;
   var uniform = m > 1;
   for (var k = 2; k < m && uniform; k++) {
-    if (((freqsHz[k] - freqsHz[k - 1]) - step).abs() > 1e-12 * freqsHz[k].abs() + 1e-15) uniform = false;
+    // Negated `<=` so a NaN anywhere in the grid fails it: one NaN must cost
+    // one bin, not poison every bin the recurrence advances through.
+    if (!(((freqsHz[k] - freqsHz[k - 1]) - step).abs() <= 1e-12 * freqsHz[k].abs() + 1e-15)) uniform = false;
   }
+  if (!step.isFinite) uniform = false;
   const reseed = 32;
   final denEps = 1e-12 * n;
   final c = List<double>.filled(n, 0), s = List<double>.filled(n, 0);
-  final cd = List<double>.filled(n, 0), sd = List<double>.filled(n, 0);
-  if (uniform) {
-    final dw = 2 * math.pi * step;
-    for (var i = 0; i < n; i++) { cd[i] = math.cos(dw * dts[i]); sd[i] = math.sin(dw * dts[i]); }
-  }
+  // The per-point rotation only exists on a uniform grid.
+  final dw = 2 * math.pi * step;
+  final cd = uniform ? [for (final d in dts) math.cos(dw * d)] : const <double>[];
+  final sd = uniform ? [for (final d in dts) math.sin(dw * d)] : const <double>[];
   final out = <LsPoint>[];
   for (var k = 0; k < m; k++) {
     final fHz = freqsHz[k];
