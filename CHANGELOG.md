@@ -71,8 +71,8 @@
 ### Compute Lomb-Scargle in one trig-free pass per frequency
 
 `lombScargle` made two passes per frequency with four trig calls per point.
-It now makes one pass using the angle-sum identities (Press & Teukolsky,
-Numerical Recipes `period`), and on a uniform frequency grid steps each
+It now makes one pass using the angle-sum identities (Numerical Recipes 3rd ed.,
+§13.8 `period`), and on a uniform frequency grid steps each
 point's (cos, sin) by rotation, re-seeding from exact trig every 32
 frequencies; a non-uniform grid uses exact trig at every frequency. Same
 spectrum: 13 of the 361 numbers in the output fixtures move, all spectral, by
@@ -83,7 +83,9 @@ divided by rounding residue. `hrvFreq` on three real 18–23k-beat nights:
 872–1,369 ms before, 174–286 ms after. Sleep staging, respiratory rate and
 coherence call the same function. `found.core` moves to counter 3.
 
-Method: Lomb 1976; Scargle 1982; Press & Rybicki 1989; Press & Teukolsky 1988.
+Method: Lomb 1976; Scargle 1982; Press & Rybicki 1989; Press, Teukolsky,
+Vetterling & Flannery 2007 (Numerical Recipes 3rd ed., §13.8). Reproduce the
+timing with `dart run tool/bench_lomb_scargle.dart`.
 
 ### Review input and gap validity
 

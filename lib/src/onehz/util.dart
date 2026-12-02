@@ -434,8 +434,9 @@ LombScargle? lombScargle(List<double> t, List<double> y, List<double> freqsHz) {
   // One-sided periodogram → density: 2·Δt, with Δt the MEAN sample interval.
   final psdScale = 2.0 * span / (n - 1);
 
-  // Single pass per frequency, two trig-free identities (Press & Teukolsky,
-  // Numerical Recipes `period`): with c = cos ωt', s = sin ωt' (t' = t − t0)
+  // Single pass per frequency, two trig-free identities (Press, Teukolsky,
+  // Vetterling & Flannery, Numerical Recipes 3rd ed. 2007, §13.8 `period`).
+  // With c = cos ωt', s = sin ωt' (t' = t − t0):
   //   Σ sin 2ωt' = Σ 2sc,  Σ cos 2ωt' = Σ (c² − s²)        → τ as before
   //   Σ y cos ω(t'−τ) = cosωτ·Σyc + sinωτ·Σys   (angle subtraction)
   //   Σ cos² ω(t'−τ) = ½(n + cos2ωτ·Σc2 + sin2ωτ·Σs2), Σ sin² = n − that.
