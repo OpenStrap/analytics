@@ -149,4 +149,47 @@ void main() {
           reason: 'bin $k');
     }
   });
+
+  test('an infinite frequency fails the uniform check, not inherits a bin', () {
+    final b = _beats(1500, 6);
+    // Last, so its own tolerance (1e-12·|f|) is infinite too.
+    final grid = [for (var k = 1; k <= 40; k++) k * 0.005]..[39] = double.infinity;
+    final got = lombScargle(b.t, b.y, grid)!.spectrum;
+    final want = _reference(b.t, b.y, grid);
+    expect(got[39].psd.isFinite, isFalse);
+    for (var k = 0; k < grid.length; k++) {
+      if (k == 39) continue;
+      expect(got[k].psd, closeTo(want[k], 1e-9 * want[k].abs() + 1e-12),
+          reason: 'bin $k');
+    }
+  });
+
+  test('a grid uniform only to 3e-13 Hz still matches at every labelled bin', () {
+    // Spacing error inside the old per-step tolerance; the recurrence would
+    // evaluate up to 31 steps of it away from the label (~9e-12 Hz), which
+    // over 30,000 s is ~1.7e-6 rad of phase.
+    final t = [for (var i = 0; i <= 30000; i++) i.toDouble()];
+    final y = [for (var i = 0; i <= 30000; i++) math.sin(i * 2.2) + 0.5 * math.cos(i * 0.31 + 1)];
+    // Every step after the first is 3e-13 Hz long: each passes the per-step
+    // tolerance, but the drift from the first step adds up between re-seeds.
+    final grid = [0.33];
+    for (var k = 1; k < 64; k++) {
+      grid.add(grid.last + 0.001 + (k == 1 ? 0 : 3e-13));
+    }
+    final got = lombScargle(t, y, grid)!.spectrum;
+    final want = _reference(t, y, grid);
+    for (var k = 0; k < grid.length; k++) {
+      expect(got[k].psd, closeTo(want[k], 1e-8 * want[k].abs() + 1e-12),
+          reason: 'bin $k');
+    }
+  });
+
+  test('a small but real sine direction keeps its power (ω·span ≪ 1)', () {
+    final t = [0.0, 1.0, 2.0, 3.0];
+    final y = [-1.5, -0.5, 0.5, 1.5];
+    final got = lombScargle(t, y, [1e-8])!.spectrum.single.psd;
+    final want = _reference(t, y, [1e-8]).single;
+    expect(want, greaterThan(1));
+    expect(got, closeTo(want, 1e-6 * want));
+  });
 }

@@ -445,15 +445,28 @@ LombScargle? lombScargle(List<double> t, List<double> y, List<double> freqsHz) {
   final m = freqsHz.length;
   final dts = [for (final ti in t) ti - t0];
   final step = m > 1 ? freqsHz[1] - freqsHz[0] : 0.0;
-  var uniform = m > 1;
-  for (var k = 2; k < m && uniform; k++) {
-    // Negated `<=` so a NaN anywhere in the grid fails it: one NaN must cost
-    // one bin, not poison every bin the recurrence advances through.
-    if (!(((freqsHz[k] - freqsHz[k - 1]) - step).abs() <= 1e-12 * freqsHz[k].abs() + 1e-15)) uniform = false;
-  }
-  if (!step.isFinite) uniform = false;
   const reseed = 32;
-  final denEps = 1e-12 * n;
+  // Uniform means the recurrence lands on every LABELLED frequency: between
+  // re-seeds it evaluates f[a] + j·step, so each bin's distance from that,
+  // times the span, bounds its phase error — held to 1e-9 rad, inside the
+  // repo's 1e-8 relative comparison tolerance. A per-step tolerance alone let
+  // 31 small errors add up (~1.7e-6 rad over a 30,000 s night). Negated `<=`
+  // and the isFinite test send NaN or ±∞ anywhere in the grid to exact trig,
+  // where it costs its own bin and nothing else.
+  var uniform = m > 1 && step.isFinite;
+  for (var k = 1; k < m && uniform; k++) {
+    final a = k - k % reseed;
+    final drift = (freqsHz[k] - (freqsHz[a] + (k - a) * step)).abs();
+    if (!freqsHz[k].isFinite || !(2 * math.pi * drift * span <= 1e-9)) {
+      uniform = false;
+    }
+  }
+  // A basis denominator this small is computed directly instead of from the
+  // closed form, whose rounding (~n·ε) would be a visible share of it.
+  final directBelow = 1e-7 * n;
+  // Directly summed, a basis whose RMS is under 1e-9 is every point sitting
+  // on a node (even sampling at Nyquist): rounding, not a component.
+  final nodeBelow = 1e-18 * n;
   final c = List<double>.filled(n, 0), s = List<double>.filled(n, 0);
   // The per-point rotation only exists on a uniform grid.
   final dw = 2 * math.pi * step;
@@ -487,14 +500,25 @@ LombScargle? lombScargle(List<double> t, List<double> y, List<double> freqsHz) {
     final twoWTau = math.atan2(s2, c2);
     final cT = math.cos(twoWTau / 2), sT = math.sin(twoWTau / 2);
     final c2T = math.cos(twoWTau), s2T = math.sin(twoWTau);
-    final cNum = cT * yc1 + sT * ys1;
-    final sNum = cT * ys1 - sT * yc1;
-    final cDen = 0.5 * (n + c2T * c2 + s2T * s2);
-    final sDen = n - cDen;
-    // The direct sums were exactly 0 when every point sat on a node; the
-    // closed form leaves rounding residue there, so treat ~0 as 0.
-    final term1 = cDen <= denEps ? 0.0 : (cNum * cNum) / cDen;
-    final term2 = sDen <= denEps ? 0.0 : (sNum * sNum) / sDen;
+    var cDen = 0.5 * (n + c2T * c2 + s2T * s2);
+    var sDen = n - cDen;
+    var cNum = cT * yc1 + sT * ys1;
+    var sNum = cT * ys1 - sT * yc1;
+    if (cDen <= directBelow || sDen <= directBelow) {
+      // Rare (a near-degenerate basis): one more pass, the two-pass form's
+      // sums at the same τ. A small but real direction (ω·span ≪ 1) keeps its
+      // power; a node-only one reads as empty below.
+      cDen = sDen = cNum = sNum = 0;
+      for (var i = 0; i < n; i++) {
+        final ca = c[i] * cT + s[i] * sT, sa = s[i] * cT - c[i] * sT;
+        cDen += ca * ca;
+        sDen += sa * sa;
+        cNum += yc[i] * ca;
+        sNum += yc[i] * sa;
+      }
+    }
+    final term1 = cDen <= nodeBelow ? 0.0 : (cNum * cNum) / cDen;
+    final term2 = sDen <= nodeBelow ? 0.0 : (sNum * sNum) / sDen;
     out.add(LsPoint(fHz, 0.5 * (term1 + term2) * psdScale));
   }
   return LombScargle(out);

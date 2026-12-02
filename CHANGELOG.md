@@ -79,13 +79,20 @@ spectrum: 13 of the 361 numbers in the output fixtures move, all spectral, by
 at most 7.8e-14 relative, and no threshold decision changes. One degenerate
 case does change: when every point sits on a node of the sine (evenly sampled
 at exactly Nyquist), the sine term is now 0 rather than rounding residue
-divided by rounding residue. `hrvFreq` on three real 18–23k-beat nights:
-872–1,369 ms before, 174–286 ms after. Sleep staging, respiratory rate and
-coherence call the same function. `found.core` moves to counter 3.
+divided by rounding residue. A basis that is small but real (ω·span ≪ 1)
+is summed directly and keeps its power. A grid counts as uniform only when the
+recurrence lands on every labelled frequency to 1e-9 rad of phase, and a NaN
+or infinite frequency sends the grid to exact trig, where it costs its own bin.
+`hrvFreq` on three real 18–23k-beat nights: 872–1,369 ms before, 174–286 ms
+after. Sleep staging, respiratory rate and coherence call the same function.
+`found.core` moves to counter 3.
 
 Method: Lomb 1976; Scargle 1982; Press & Rybicki 1989; Press, Teukolsky,
-Vetterling & Flannery 2007 (Numerical Recipes 3rd ed., §13.8). Reproduce the
-timing with `dart run tool/bench_lomb_scargle.dart`.
+Vetterling & Flannery 2007 (Numerical Recipes 3rd ed., §13.8). The real-night
+timings are not reproducible from this repo (the nights are not in it).
+`dart run tool/bench_lomb_scargle.dart` is a synthetic stand-in: seeded 18k,
+22k and 24k-beat nights, run on main and on this branch to compare timing and
+check the band powers agree.
 
 ### Review input and gap validity
 
