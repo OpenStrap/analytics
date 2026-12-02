@@ -686,7 +686,11 @@ Metric<double> nocturnalRmssd(
   }
   final acf1 = nnDiffAcf1(runs);
   var refused = _jitterRefused(acf1, runs);
-  if (refused) {
+  // A refused night main's path still publishes (steady breathing) keeps that
+  // value and window set: the second look is only for a night it leaves blank.
+  final mainKept =
+      refused ? _keptWindows(acf1, true, rmssds, perWindow, meanRr) : null;
+  if (refused && mainKept == null) {
     // The NN here is already corrected upstream; same seam rule as above.
     final whole = <List<double>>[];
     var run = <double>[];
@@ -709,7 +713,9 @@ Metric<double> nocturnalRmssd(
       note: 'no usable 5-min windows for nocturnal RMSSD',
     );
   }
-  final kept = _keptWindows(acf1, refused, rmssds, perWindow, meanRr);
+  // Still refused here means mainKept was computed, and was null.
+  final kept = mainKept ??
+      (refused ? null : _keptWindows(acf1, false, rmssds, perWindow, meanRr));
   if (kept == null) {
     return Metric<double>.absent(
       tier: Tier.high,
@@ -1010,7 +1016,11 @@ Metric<SessionRmssd> sleepSessionRmssdDetail(
   // readiness composite already treats a null HRV driver as absent.
   final acf1 = nnDiffAcf1(runs);
   var refused = _jitterRefused(acf1, runs);
-  if (refused) {
+  // A refused night main's path still publishes (steady breathing) keeps that
+  // value and window set: the second look is only for a night it leaves blank.
+  final mainKept =
+      refused ? _keptWindows(acf1, true, rmssds, perWindow, meanRr) : null;
+  if (refused && mainKept == null) {
     List<List<double>> diffsOf(double threshold) => [
           for (var g = 0; g < keptRr.length; g++)
             for (final r
@@ -1026,7 +1036,9 @@ Metric<SessionRmssd> sleepSessionRmssdDetail(
       note: 'no valid 5-min windows for sleep-session RMSSD$dropped',
     );
   }
-  final kept = _keptWindows(acf1, refused, rmssds, perWindow, meanRr);
+  // Still refused here means mainKept was computed, and was null.
+  final kept = mainKept ??
+      (refused ? null : _keptWindows(acf1, false, rmssds, perWindow, meanRr));
   if (kept == null) {
     return Metric<SessionRmssd>.absent(
       tier: Tier.high,

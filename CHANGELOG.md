@@ -85,9 +85,9 @@ When the existing verdict refuses, `sleepSessionRmssdDetail` and
 is taken on the strict 20 % stream; only the session headline's noise share
 reads a 30 % stream (`kGateEctopicThreshold`, ESTIMATE: an engineering choice,
 not a published value), because a 30 % ACF1 lets an ectopic pair lift white
-noise over the floor. The second look never runs for a night the existing
-verdict passes, so no published value changes: only some refused nights
-publish. RMSSD values and every threshold are unchanged. `tool/rmssd_gate_corpus.dart`
+noise over the floor. The second look runs only for a night the existing
+path leaves blank (refused, and no steady-breathing fallback), so no published
+value changes: only some blank nights publish. RMSSD values and every threshold are unchanged. `tool/rmssd_gate_corpus.dart`
 reproduces the synthetic evidence: against main, 332 nights (typical HR,
 white noise with ectopic and missed beats, low HR, misplaced beats) show no
 night lost and no value changed, 3 headlines and 1 `nocturnalRmssd` gained,
