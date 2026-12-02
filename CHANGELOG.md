@@ -68,30 +68,30 @@
 - `Calories.hourlyRollup` — hourly sums of covered minutes with per-hour
   coverage; an hour with no covered minute is null, not zero.
 
-### Let the breathing exemption see a low-heart-rate night
+### Give a refused low-heart-rate night a second look
 
 Breathing at f cycles/beat puts the lag-1 ACF of successive differences near
-cos 2πf, so at a resting HR in the low 40s ordinary breathing reads −0.37 to
-−0.45, past the −0.35 jitter floor. The spectral exemption exists for that
-night but needs 20 unbroken 64-beat segments, and on a WHOOP 4 night the
-strict 20% ectopic filter, strap dropouts and the 5-min window edges cut the
-stream into runs of 5–10 beats (3–17 segments). Measured on six real nights at
-HR 43–46: all six were refused; each now publishes 108–131 ms against a Garmin
-reading of 116–130 ms for the same nights.
+cos 2πf (Hirsch & Bishop 1981 for the respiratory sinus arrhythmia behind
+it), so at a resting HR in the low 40s ordinary breathing reads past the
+−0.35 jitter floor. The spectral exemption exists for that night but needs 20
+unbroken 64-beat segments, and on a WHOOP 4 night the strict 20 % ectopic
+filter, strap dropouts and the 5-min window edges cut the stream into runs
+with a median of 6–11 beats (3–14 segments). On six real nights at HR 43–47
+every headline was refused; each now publishes 108–131 ms, against Garmin
+readings of 116–130 ms for the same nights.
 
-`sleepSessionRmssdDetail` now judges the jitter floor on the contributing
-windows read as one stream, still through the strict 20% filter, and the
-spectral exemption reads that stream through a 30% filter
-(`kGateEctopicThreshold`) for its length. Each window's own clearance check
-uses the 30% stream for its spectrum as well. ACF1 stays on the strict stream
-on purpose: an ectopic pair the 30% filter admits lifts ACF1 over the floor
-and would pass white noise outright. `nocturnalRmssd` reads its contributing
-windows as one stream for the exemption too. The published RMSSD values and
-every threshold (floor, noise-share ceiling, 20 segments, 20% value filter)
-are unchanged; only which nights abstain changes. On 144 synthetic nights at
-55–75 bpm every value is identical, and white-noise nights with up to 3%
-ectopic pairs and 2% missed beats are still refused at 42, 55 and 75 bpm.
-`hrv.freq` moves to counter 3.
+When the existing verdict refuses, `sleepSessionRmssdDetail` and
+`nocturnalRmssd` now judge the contributing windows again as one stream. ACF1
+is taken on the strict 20 % stream; only the session headline's noise share
+reads a 30 % stream (`kGateEctopicThreshold`, ESTIMATE: an engineering choice,
+not a published value), because a 30 % ACF1 lets an ectopic pair lift white
+noise over the floor. The second look never runs for a night the existing
+verdict passes, so no published value changes: only some refused nights
+publish. RMSSD values and every threshold are unchanged. `tool/rmssd_gate_corpus.dart`
+reproduces the synthetic evidence: against main, 332 nights (typical HR,
+white noise with ectopic and missed beats, low HR, misplaced beats) show no
+night lost and no value changed, 3 headlines and 1 `nocturnalRmssd` gained,
+and all 108 noise nights still refused. `hrv.freq` moves to counter 3.
 
 ### Review input and gap validity
 

@@ -1,79 +1,23 @@
 // The jitter gate at low resting heart rate.
 //
 // Breathing at f cycles/beat puts the lag-1 ACF of the successive differences
-// at about cos 2πf. At 46 bpm and 15 breaths/min, f ≈ 0.33 and ACF1 ≈ −0.45:
-// past kNnDiffAcf1Floor with no jitter at all. The spectral exemption exists for
-// that night, but it needs 20 unbroken 64-beat segments, and a strap that drops
-// ~5% of beats, read through the strict ectopic filter and re-cut at every 5-min
-// window edge, never hands it 20. These nights pin that the exemption can now
-// see a real breathing night, and that the longer stream it reads does not let
-// a noise night through, with or without stray beats in it.
-import 'dart:math' as math;
-
+// near cos 2πf: at ~14–15 breaths/min and 42–46 bpm, f ≈ 0.31–0.36 and ACF1 is
+// past kNnDiffAcf1Floor with no jitter at all. The spectral exemption exists
+// for that night but needs 20 unbroken 64-beat segments; beats an optical
+// sensor places 15–28 % early or late trip the 20 % ectopic filter, and with
+// dropouts and the 5-min window edges the stream never holds 20. A refused
+// night now gets a second look at its contributing beats as one stream.
+//
+// The nights come from tool/rmssd_gate_corpus.dart (seeded). The pinned
+// values were produced by main at b92686a.
 import 'package:openstrap_analytics/onehz.dart';
 import 'package:test/test.dart';
 
-double _gauss(math.Random r) =>
-    math.sqrt(-2 * math.log(r.nextDouble() + 1e-12)) *
-    math.cos(2 * math.pi * r.nextDouble());
+import '../../tool/rmssd_gate_corpus.dart';
 
-const _startSec = 1796100000;
-const _durSec = 7 * 3600;
-
-/// A 7 h night. [rsaMs] is the breathing swing (0 = none), [noiseMs] white
-/// jitter on every beat, [drop] the share of beats the strap never delivers.
-/// [ectopic] beats become a 0.7×/1.3× premature + compensatory pair, [missed]
-/// beats merge into the next (a missed detection).
-({List<double> rr, List<double> ts}) _night({
-  required double hr,
-  required int seed,
-  double breathsPerMin = 15,
-  double rsaMs = 0,
-  double noiseMs = 5,
-  bool lfWander = true,
-  double drop = 0,
-  double ectopic = 0,
-  double missed = 0,
-}) {
-  final r = math.Random(seed);
-  final rr = <double>[], ts = <double>[];
-  final meanRr = 60000 / hr;
-  var t = _startSec * 1000.0, phase = 0.0, br = breathsPerMin, amp = rsaMs;
-  var lf = 0.0;
-  double? pending;
-  while (t < (_startSec + _durSec) * 1000.0) {
-    final p0 = phase;
-    phase += 2 * math.pi * (br / 60) * (meanRr / 1000);
-    if ((phase / (2 * math.pi)).floor() != (p0 / (2 * math.pi)).floor()) {
-      br = (breathsPerMin + _gauss(r) * 2).clamp(6, 24).toDouble();
-      amp = rsaMs * (1 + _gauss(r) * .25);
-    }
-    if (lfWander) lf = lf * 0.97 + _gauss(r) * 8;
-    var v = meanRr + amp * math.sin(phase) + lf + _gauss(r) * noiseMs;
-    if (pending != null) {
-      v += pending;
-      pending = null;
-    }
-    final u = r.nextDouble();
-    final beats = <double>[];
-    if (u < ectopic) {
-      beats.addAll([v * 0.7, v * 1.3]);
-    } else if (u < ectopic + missed) {
-      pending = v;
-      continue;
-    } else {
-      beats.add(v);
-    }
-    for (final b in beats) {
-      t += b;
-      if (r.nextDouble() >= drop) {
-        rr.add(b);
-        ts.add(t);
-      }
-    }
-  }
-  return (rr: rr, ts: ts);
-}
+Metric<SessionRmssd> _session(({List<double> rr, List<double> ts}) n) =>
+    sleepSessionRmssdDetail(n.rr, n.ts,
+        startSec: gateStartSec, endSec: gateStartSec + gateDurSec);
 
 Metric<double> _nocturnal(({List<double> rr, List<double> ts}) n) {
   final c = correctRr(n.rr, rrTsMs: n.ts);
@@ -82,72 +26,97 @@ Metric<double> _nocturnal(({List<double> rr, List<double> ts}) n) {
 }
 
 void main() {
-  group('sleep-session RMSSD at low resting HR', () {
-    // 46 bpm, 15 breaths/min (f ≈ 0.33, ACF1 ≈ −0.45), 3% of beats dropped.
-    // Fixed fixtures: main refuses all three, so they pin the longer gate
-    // stream. Seed 0 of the same setting is refused by both (a dropout run
-    // leaves it under 20 segments) and is not pinned. Synthetic beats rarely
-    // trip the strict ectopic filter, which is what fragmented the real
-    // WHOOP 4 nights this was found on, so these understate the effect there.
-    for (final seed in [1, 2, 3]) {
-      test('46 bpm, 15 breaths/min, 3% dropped beats publishes (seed $seed)',
-          () {
-        final n = _night(
-            hr: 46, seed: seed, breathsPerMin: 15, rsaMs: 130, drop: 0.03);
-        final m = sleepSessionRmssdDetail(n.rr, n.ts,
-            startSec: _startSec, endSec: _startSec + _durSec);
+  group('a refused low-HR night gets a second look', () {
+    // main refuses all of these.
+    final cases = <String, ({double hr, double p, double drop, int seed})>{
+      '44 bpm, 4 % misplaced, 3 % dropped (seed 1)':
+          (hr: 44, p: 0.04, drop: 0.03, seed: 1),
+      '44 bpm, 4 % misplaced, 3 % dropped (seed 2)':
+          (hr: 44, p: 0.04, drop: 0.03, seed: 2),
+      '46 bpm, 8 % misplaced, 1 % dropped (seed 3)':
+          (hr: 46, p: 0.08, drop: 0.01, seed: 3),
+    };
+    cases.forEach((label, c) {
+      test('session headline publishes: $label', () {
+        final m = _session(gateNight(
+            hr: c.hr, seed: c.seed, rsaMs: 110, drop: c.drop, misplaced: c.p));
         expect(m.present, isTrue, reason: m.note);
         // Through the breathing line, not by ACF1 clearing the floor.
         expect(m.value!.diffAcf1!, lessThan(kNnDiffAcf1Floor));
-        // A 130 ms swing at f ≈ 0.33: RMSSD ≈ 130·√2·sin(πf) ≈ 159 ms.
-        expect(m.value!.rmssd, inInclusiveRange(130, 180));
+        // A 110 ms swing at f ≈ 0.33: RMSSD ≈ 110·√2·sin(πf) ≈ 135 ms.
+        expect(m.value!.rmssd, inInclusiveRange(115, 150));
       });
-    }
+    });
+
+    test('nocturnalRmssd publishes: 44 bpm, 4 % misplaced, 3 % dropped (seed 0)',
+        () {
+      final m = _nocturnal(gateNight(
+          hr: 44, seed: 0, rsaMs: 110, drop: 0.03, misplaced: 0.04));
+      expect(m.present, isTrue, reason: m.note);
+    });
   });
 
-  group('the longer stream still refuses noise', () {
-    final cases = <String, ({double ect, double miss})>{
-      'clean': (ect: 0, miss: 0),
-      '1% ectopic pairs + 1% missed': (ect: 0.01, miss: 0.01),
-      '3% ectopic pairs + 2% missed': (ect: 0.03, miss: 0.02),
+  group('a night main already publishes keeps its value', () {
+    // The second look runs only after a refusal, so a night that cleared the
+    // gate before is untouched, including one that cleared it through the
+    // spectral exemption.
+    final pinned = <String, (({List<double> rr, List<double> ts}), double, double)>{
+      '44 bpm, 4 % misplaced, 1 % dropped (seed 0)': (
+        gateNight(hr: 44, seed: 0, rsaMs: 110, drop: 0.01, misplaced: 0.04),
+        130.6, 150.5),
+      '44 bpm, 4 % misplaced, 1 % dropped (seed 2)': (
+        gateNight(hr: 44, seed: 2, rsaMs: 110, drop: 0.01, misplaced: 0.04),
+        129.2, 149.1),
+      '46 bpm, 15 breaths/min, 1 % dropped (seed 0)': (
+        gateNight(hr: 46, seed: 0, breathsPerMin: 15, rsaMs: 130, drop: 0.01),
+        152.6, 158.2),
     };
+    pinned.forEach((label, p) {
+      test(label, () {
+        final (night, session, nocturnal) = p;
+        final s = _session(night);
+        expect(s.present, isTrue, reason: s.note);
+        expect(s.value!.diffAcf1!, lessThan(kNnDiffAcf1Floor));
+        expect(s.value!.rmssd, closeTo(session, 0.05));
+        expect(_nocturnal(night).value, closeTo(nocturnal, 0.05));
+      });
+    });
+  });
+
+  group('the second look still refuses noise', () {
+    const artifacts = [(0.0, 0.0), (0.01, 0.01), (0.03, 0.02)];
     for (final hr in [42.0, 55.0, 75.0]) {
       for (final noise in [20.0, 60.0]) {
-        cases.forEach((label, art) {
+        for (final (ect, miss) in artifacts) {
           for (final drop in [0.0, 0.05]) {
-            test('white ${noise.toInt()} ms at ${hr.toInt()} bpm, $label, '
-                'drop $drop', () {
-              final n = _night(
+            test('white ${noise.toInt()} ms at ${hr.toInt()} bpm, '
+                'ectopic $ect + missed $miss, drop $drop', () {
+              final n = gateNight(
                   hr: hr,
                   seed: 0,
                   noiseMs: noise,
                   lfWander: false,
                   drop: drop,
-                  ectopic: art.ect,
-                  missed: art.miss);
-              final m = sleepSessionWindowedRmssd(n.rr, n.ts,
-                  startSec: _startSec, endSec: _startSec + _durSec);
-              expect(m.present, isFalse,
-                  reason: 'published ${m.value} from white noise');
+                  ectopic: ect,
+                  missed: miss);
+              final s = _session(n);
+              expect(s.present, isFalse,
+                  reason: 'published ${s.value?.rmssd} from white noise');
               final nr = _nocturnal(n);
               expect(nr.present, isFalse,
                   reason: 'nocturnalRmssd published ${nr.value} from white noise');
             });
           }
-        });
+        }
       }
     }
   });
 
-  group('typical heart rates are untouched', () {
-    // Nights that cleared the floor before any of this pass straight through
-    // and publish from the strict stream, as they always did.
+  group('typical heart rates clear the floor outright', () {
     for (final hr in [60.0, 75.0]) {
-      test('$hr bpm, 1% ectopic + 1% missed, 5% dropped', () {
-        final n = _night(
-            hr: hr, seed: 1, rsaMs: 40, drop: 0.05, ectopic: 0.01, missed: 0.01);
-        final m = sleepSessionRmssdDetail(n.rr, n.ts,
-            startSec: _startSec, endSec: _startSec + _durSec);
+      test('$hr bpm, 1 % ectopic + 1 % missed, 5 % dropped', () {
+        final m = _session(gateNight(
+            hr: hr, seed: 1, rsaMs: 40, drop: 0.05, ectopic: 0.01, missed: 0.01));
         expect(m.present, isTrue, reason: m.note);
         expect(m.value!.diffAcf1!, greaterThanOrEqualTo(kNnDiffAcf1Floor));
       });
