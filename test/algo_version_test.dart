@@ -4,7 +4,7 @@ import 'package:openstrap_analytics/onehz.dart';
 import 'package:test/test.dart';
 
 void main() {
-  test('PR output changes move their owning groups to counter 2', () {
+  test('PR output changes move their owning groups past counter 1', () {
     const changed = {
       'found.core', // Lomb-Scargle first-sample origin.
       'found.rr_correction', // Artifact-run cap, already bumped.
@@ -14,8 +14,10 @@ void main() {
       'night.rhythm', // Cosinor/circadian and gap-aware irregular screening.
       'activity.load', // TRIMP, CTL/ATL and time-in-zone aggregation.
     };
+    // Moved again since: found.core to 3 (Lomb-Scargle recurrence).
+    const since = {'found.core': 3};
     expect({for (final g in kAnalyticsGroupRegistry.groups)
       if (g.counter != 1) g.id: g.counter},
-      {for (final id in changed) id: 2});
+      {for (final id in changed) id: since[id] ?? 2});
   });
 }

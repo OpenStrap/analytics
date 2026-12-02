@@ -434,33 +434,64 @@ LombScargle? lombScargle(List<double> t, List<double> y, List<double> freqsHz) {
   // One-sided periodogram → density: 2·Δt, with Δt the MEAN sample interval.
   final psdScale = 2.0 * span / (n - 1);
 
+  // Single pass per frequency, two trig-free identities (Press & Teukolsky,
+  // Numerical Recipes `period`): with c = cos ωt', s = sin ωt' (t' = t − t0)
+  //   Σ sin 2ωt' = Σ 2sc,  Σ cos 2ωt' = Σ (c² − s²)        → τ as before
+  //   Σ y cos ω(t'−τ) = cosωτ·Σyc + sinωτ·Σys   (angle subtraction)
+  //   Σ cos² ω(t'−τ) = ½(n + cos2ωτ·Σc2 + sin2ωτ·Σs2), Σ sin² = n − that.
+  // On a uniform grid (c, s) advance by a per-point rotation, re-seeded from
+  // exact trig every [reseed] steps so recurrence drift stays at rounding.
+  final m = freqsHz.length;
+  final dts = [for (final ti in t) ti - t0];
+  final step = m > 1 ? freqsHz[1] - freqsHz[0] : 0.0;
+  var uniform = m > 1;
+  for (var k = 2; k < m && uniform; k++) {
+    if (((freqsHz[k] - freqsHz[k - 1]) - step).abs() > 1e-12 * freqsHz[k].abs() + 1e-15) uniform = false;
+  }
+  const reseed = 32;
+  final denEps = 1e-12 * n;
+  final c = List<double>.filled(n, 0), s = List<double>.filled(n, 0);
+  final cd = List<double>.filled(n, 0), sd = List<double>.filled(n, 0);
+  if (uniform) {
+    final dw = 2 * math.pi * step;
+    for (var i = 0; i < n; i++) { cd[i] = math.cos(dw * dts[i]); sd[i] = math.sin(dw * dts[i]); }
+  }
   final out = <LsPoint>[];
-  for (final fHz in freqsHz) {
+  for (var k = 0; k < m; k++) {
+    final fHz = freqsHz[k];
     final w = 2 * math.pi * fHz; // angular frequency (rad / time-unit)
+    if (!uniform || k % reseed == 0) {
+      for (var i = 0; i < n; i++) { c[i] = math.cos(w * dts[i]); s[i] = math.sin(w * dts[i]); }
+    } else {
+      for (var i = 0; i < n; i++) {
+        final ci = c[i], si = s[i];
+        c[i] = ci * cd[i] - si * sd[i];
+        s[i] = si * cd[i] + ci * sd[i];
+      }
+    }
     if (w == 0) {
       out.add(const LsPoint(0, 0));
       continue;
     }
-    // τ: phase reference for time-shift invariance.
-    var sin2 = 0.0, cos2 = 0.0;
-    for (final ti in t) {
-      sin2 += math.sin(2 * w * (ti - t0));
-      cos2 += math.cos(2 * w * (ti - t0));
-    }
-    final tau = math.atan2(sin2, cos2) / (2 * w);
-
-    var cNum = 0.0, cDen = 0.0, sNum = 0.0, sDen = 0.0;
+    var s2 = 0.0, c2 = 0.0, yc1 = 0.0, ys1 = 0.0;
     for (var i = 0; i < n; i++) {
-      final arg = w * ((t[i] - t0) - tau);
-      final c = math.cos(arg);
-      final s = math.sin(arg);
-      cNum += yc[i] * c;
-      cDen += c * c;
-      sNum += yc[i] * s;
-      sDen += s * s;
+      final ci = c[i], si = s[i];
+      s2 += 2 * si * ci;
+      c2 += ci * ci - si * si;
+      yc1 += yc[i] * ci;
+      ys1 += yc[i] * si;
     }
-    final term1 = cDen == 0 ? 0.0 : (cNum * cNum) / cDen;
-    final term2 = sDen == 0 ? 0.0 : (sNum * sNum) / sDen;
+    final twoWTau = math.atan2(s2, c2);
+    final cT = math.cos(twoWTau / 2), sT = math.sin(twoWTau / 2);
+    final c2T = math.cos(twoWTau), s2T = math.sin(twoWTau);
+    final cNum = cT * yc1 + sT * ys1;
+    final sNum = cT * ys1 - sT * yc1;
+    final cDen = 0.5 * (n + c2T * c2 + s2T * s2);
+    final sDen = n - cDen;
+    // The direct sums were exactly 0 when every point sat on a node; the
+    // closed form leaves rounding residue there, so treat ~0 as 0.
+    final term1 = cDen <= denEps ? 0.0 : (cNum * cNum) / cDen;
+    final term2 = sDen <= denEps ? 0.0 : (sNum * sNum) / sDen;
     out.add(LsPoint(fHz, 0.5 * (term1 + term2) * psdScale));
   }
   return LombScargle(out);
