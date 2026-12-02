@@ -928,7 +928,11 @@ Metric<SessionRmssd> sleepSessionRmssdDetail(
   final rmssds = <double>[];
   final runs = <List<double>>[]; // pooled jitter floor — see [nocturnalRmssd]
   final perWindow = <List<List<double>>>[];
-  final keptRr = <double>[], keptTs = <double>[]; // windows that contributed
+  // Beats of the windows that contributed, one segment per run of ADJACENT
+  // contributing windows: a dropped window between two leaves a gap the
+  // cleaner's median neighbourhood must not reach across.
+  final keptRr = <List<double>>[], keptTs = <List<double>>[];
+  int? lastKept;
   final meanRr = <double>[];
   var overCountedWindows = 0;
   var thinWindows = 0;
@@ -979,8 +983,13 @@ Metric<SessionRmssd> sleepSessionRmssdDetail(
     }
     runs.addAll(diffRuns);
     perWindow.add(diffRuns);
-    keptRr.addAll(winRr);
-    keptTs.addAll(winTs);
+    if (lastKept == null || idx != lastKept + 1) {
+      keptRr.add(<double>[]);
+      keptTs.add(<double>[]);
+    }
+    keptRr.last.addAll(winRr);
+    keptTs.last.addAll(winTs);
+    lastKept = idx;
     meanRr.add(mean([for (final r in rrRuns) ...r])!);
     rmssds.add(math.sqrt(ssd / nd));
   }
@@ -1003,8 +1012,10 @@ Metric<SessionRmssd> sleepSessionRmssdDetail(
   var refused = _jitterRefused(acf1, runs);
   if (refused) {
     List<List<double>> diffsOf(double threshold) => [
-          for (final r in _cleanWindowRuns(keptRr, keptTs, threshold: threshold))
-            if (r.length >= 2) [for (var i = 1; i < r.length; i++) r[i] - r[i - 1]]
+          for (var g = 0; g < keptRr.length; g++)
+            for (final r
+                in _cleanWindowRuns(keptRr[g], keptTs[g], threshold: threshold))
+              if (r.length >= 2) [for (var i = 1; i < r.length; i++) r[i] - r[i - 1]]
         ];
     refused = _wholeStreamRefused(diffsOf(0.20), diffsOf(kGateEctopicThreshold));
   }

@@ -14,8 +14,9 @@ void main() {
       'night.rhythm', // Cosinor/circadian and gap-aware irregular screening.
       'activity.load', // TRIMP, CTL/ATL and time-in-zone aggregation.
     };
-    // Moved again since: hrv.freq to 3 (low-HR RMSSD gate abstention).
-    const since = {'hrv.freq': 3};
+    // Moved again since: hrv.freq and sleep.stage to 3 (low-HR RMSSD gate
+    // abstention; sleep.stage's session avgHrv reads the same gate).
+    const since = {'hrv.freq': 3, 'sleep.stage': 3};
     expect({for (final g in kAnalyticsGroupRegistry.groups)
       if (g.counter != 1) g.id: g.counter},
       {for (final id in changed) id: since[id] ?? 2});

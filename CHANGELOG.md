@@ -91,7 +91,8 @@ publish. RMSSD values and every threshold are unchanged. `tool/rmssd_gate_corpus
 reproduces the synthetic evidence: against main, 332 nights (typical HR,
 white noise with ectopic and missed beats, low HR, misplaced beats) show no
 night lost and no value changed, 3 headlines and 1 `nocturnalRmssd` gained,
-and all 108 noise nights still refused. `hrv.freq` moves to counter 3.
+and all 108 noise nights still refused. `hrv.freq` moves to counter 3, and
+`sleep.stage` with it: the stager's session average HRV reads the same gate.
 
 ### Review input and gap validity
 
