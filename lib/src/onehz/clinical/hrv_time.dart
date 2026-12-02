@@ -148,17 +148,18 @@ bool _onCoarseLattice(List<List<double>> diffRuns, double msd) =>
 /// The one RMSSD jitter verdict every path shares: ACF1 below the floor AND
 /// the spectrum does not show a respiratory line on a low white floor.
 bool _jitterRefused(double? acf1, List<List<double>> runs,
-    {int minSegments = 20}) {
+    {int minSegments = 20, List<List<double>>? shareRuns}) {
   if (acf1 == null || acf1 >= kNnDiffAcf1Floor) return false;
-  final share = nnDiffNoiseShare(runs, minSegments: minSegments);
+  final share = nnDiffNoiseShare(shareRuns ?? runs, minSegments: minSegments);
   return share == null || share >= kNnDiffNoiseShareCeiling;
 }
 
 /// One 5-min window judged on its own: a measured ACF1 at or above the floor,
 /// or its own spectral line (4 segments is what a window at HR ~40 holds).
-bool _windowClears(List<List<double>> runs) {
+bool _windowClears(List<List<double>> runs, [List<List<double>>? shareRuns]) {
   final a = nnDiffAcf1(runs);
-  return a != null && !_jitterRefused(a, runs, minSegments: 4);
+  return a != null &&
+      !_jitterRefused(a, runs, minSegments: 4, shareRuns: shareRuns);
 }
 
 /// The window RMSSDs a headline may use. A night that cleared the floor
@@ -168,11 +169,11 @@ bool _windowClears(List<List<double>> runs) {
 /// loud breathing windows carry the pooled share. There every window has to
 /// clear the gate itself.
 List<double> _clearedWindows(double? nightAcf1, List<double> rmssds,
-    List<List<List<double>>> winRuns) {
+    List<List<List<double>>> winRuns, [List<List<List<double>>>? winShareRuns]) {
   if (nightAcf1 == null || nightAcf1 >= kNnDiffAcf1Floor) return rmssds;
   return [
     for (var i = 0; i < rmssds.length; i++)
-      if (_windowClears(winRuns[i])) rmssds[i]
+      if (_windowClears(winRuns[i], winShareRuns?[i])) rmssds[i]
   ];
 }
 
@@ -236,8 +237,10 @@ List<int>? _steadyBreathingWindows(
     bool refused,
     List<double> rmssds,
     List<List<List<double>>> winRuns,
-    List<double> meanRrMs) {
-  final kept = refused ? const <double>[] : _clearedWindows(acf1, rmssds, winRuns);
+    List<double> meanRrMs, [List<List<List<double>>>? winShareRuns]) {
+  final kept = refused
+      ? const <double>[]
+      : _clearedWindows(acf1, rmssds, winRuns, winShareRuns);
   if (kept.isNotEmpty) return (rmssds: kept, byBreathing: false, note: '');
   if (acf1 == null || acf1 >= kNnDiffAcf1Floor) return null;
   final idx = _steadyBreathingWindows(winRuns, meanRrMs);
@@ -625,6 +628,7 @@ Metric<double> nocturnalRmssd(
   // calmest-looking windows while the night pooled to −0.43/−0.51.
   final runs = <List<double>>[];
   final perWindow = <List<List<double>>>[];
+  final keptIdx = <int>[]; // beats of the windows that contributed, in order
   final meanRr = <double>[];
   final indices = buckets.keys.toList()..sort();
   for (final idx in indices) {
@@ -669,11 +673,28 @@ Metric<double> nocturnalRmssd(
     if (nd < minBeatsPerWindow) continue;
     runs.addAll(winRuns);
     perWindow.add(winRuns);
+    keptIdx.addAll(seg);
     meanRr.add(mean([for (final i in seg) nnMs[i]])!);
     rmssds.add(math.sqrt(ssd / nd));
   }
+  // The spectral exemption reads the contributing windows as one stream, not
+  // re-cut at every 5-min edge (see [sleepSessionRmssdDetail]); ACF1 stays on
+  // the per-window runs. Same seam rule, so a skipped window's hole still
+  // breaks the run.
+  final shareRuns = <List<double>>[];
+  var sRun = <double>[];
+  for (var k = 1; k < keptIdx.length; k++) {
+    final i = keptIdx[k], p = keptIdx[k - 1];
+    if (nnTimesMs[i] - nnTimesMs[p] > nnMs[i] + 0.5) {
+      if (sRun.isNotEmpty) shareRuns.add(sRun);
+      sRun = <double>[];
+      continue;
+    }
+    sRun.add(nnMs[i] - nnMs[p]);
+  }
+  if (sRun.isNotEmpty) shareRuns.add(sRun);
   final acf1 = nnDiffAcf1(runs);
-  final refused = _jitterRefused(acf1, runs);
+  final refused = _jitterRefused(acf1, runs, shareRuns: shareRuns);
   if (rmssds.isEmpty && !refused) {
     return const Metric<double>.absent(
       tier: Tier.high,
@@ -724,6 +745,7 @@ Metric<double> nocturnalRmssd(
 /// A floor, not a weight: weighting by n would weight by HEART RATE, letting
 /// high-HR, low-RMSSD REM/arousal windows pull the mean down.
 const int kMinDiffsPerRmssdWindow = 20;
+const double kGateEctopicThreshold = 0.30;
 
 /// The nightly headline RMSSD plus the diagnostics a `Metric<double>` cannot
 /// carry. Present only when the headline is.
@@ -889,6 +911,8 @@ Metric<SessionRmssd> sleepSessionRmssdDetail(
   final rmssds = <double>[];
   final runs = <List<double>>[]; // pooled jitter floor — see [nocturnalRmssd]
   final perWindow = <List<List<double>>>[];
+  final perWindowShare = <List<List<double>>>[];
+  final keptRr = <double>[], keptTs = <double>[]; // windows that contributed
   final meanRr = <double>[];
   var overCountedWindows = 0;
   var thinWindows = 0;
@@ -937,8 +961,15 @@ Metric<SessionRmssd> sleepSessionRmssdDetail(
       thinWindows++;
       continue;
     }
-    runs.addAll(diffRuns);
+    final gateRuns = [
+      for (final r in _cleanWindowRuns(buckets[idx]!, bucketsTs[idx]!,
+          threshold: kGateEctopicThreshold))
+        if (r.length >= 2) [for (var i = 1; i < r.length; i++) r[i] - r[i - 1]]
+    ];
     perWindow.add(diffRuns);
+    perWindowShare.add(gateRuns);
+    keptRr.addAll(winRr);
+    keptTs.addAll(winTs);
     meanRr.add(mean([for (final r in rrRuns) ...r])!);
     rmssds.add(math.sqrt(ssd / nd));
   }
@@ -957,8 +988,21 @@ Metric<SessionRmssd> sleepSessionRmssdDetail(
   // THE HEADLINE nightly RMSSD (→ ln_rmssd → readiness). When the differences
   // are noise, the honest output is no headline, not a plausible one — the
   // readiness composite already treats a null HRV driver as absent.
+  // Gate evidence over the contributing windows as one stream, not re-cut at
+  // every 5-min edge: a seam the heart did not make costs the Welch test a
+  // 64-beat segment. A dropped window leaves a time gap, which the cleaner's
+  // seam check breaks the run on, so its beats never reach the verdict.
+  // ACF1 stays on the strict (20%) stream: an ectopic pair the lenient
+  // cleaner admits lifts ACF1 over the floor and would pass noise outright.
+  // Only the spectral exemption reads the lenient stream, for its length.
+  List<List<double>> diffsOf(double thr) => [
+        for (final r in _cleanWindowRuns(keptRr, keptTs, threshold: thr))
+          if (r.length >= 2) [for (var i = 1; i < r.length; i++) r[i] - r[i - 1]]
+      ];
+  runs.addAll(diffsOf(0.20));
+  final shareRuns = diffsOf(kGateEctopicThreshold);
   final acf1 = nnDiffAcf1(runs);
-  final refused = _jitterRefused(acf1, runs);
+  final refused = _jitterRefused(acf1, runs, shareRuns: shareRuns);
   if (rmssds.isEmpty && !refused) {
     return Metric<SessionRmssd>.absent(
       tier: Tier.high,
@@ -966,7 +1010,8 @@ Metric<SessionRmssd> sleepSessionRmssdDetail(
       note: 'no valid 5-min windows for sleep-session RMSSD$dropped',
     );
   }
-  final kept = _keptWindows(acf1, refused, rmssds, perWindow, meanRr);
+  final kept =
+      _keptWindows(acf1, refused, rmssds, perWindow, meanRr, perWindowShare);
   if (kept == null) {
     return Metric<SessionRmssd>.absent(
       tier: Tier.high,
@@ -1024,9 +1069,9 @@ Metric<SessionRmssd> sleepSessionRmssdDetail(
 /// all — the tolerance is `nn[i] + 1000.0`, not `nocturnalRmssd`'s `+ 0.5`
 /// (which assumes sub-second beat times), so quantization alone never trips
 /// it while an actual multi-second-or-longer dropout still does.
-List<List<double>> _cleanWindowRuns(List<double> rr, List<double> ts) {
+List<List<double>> _cleanWindowRuns(List<double> rr, List<double> ts,
+    {double threshold = 0.20}) {
   const radius = 2;
-  const threshold = 0.20;
   // Range filter first, keeping each survivor's position in [rr] — BOTH filters
   // break a run, so neither one's compaction can manufacture a difference.
   final nn = <double>[];
