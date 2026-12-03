@@ -567,6 +567,29 @@ const int quietHrrWindowDays = 28;
 /// A 1-hour window measures that hour, not ordinary living.
 const int quietHrrTraitMinMinutes = 360;
 
+/// The resting HR to score a day's strain against: the median of the trailing
+/// [quietHrrWindowDays] prior nights, or [today] when fewer than
+/// [quietHrrMinDays] nights exist.
+///
+/// The quiet level is stored as a fraction of each prior day's own reserve, so
+/// scoring today against THIS MORNING's resting HR compares two different
+/// rulers: a night 3 bpm higher shrinks every minute of the day while the
+/// level stays put, and an ordinary day scored 3.3 reads 0.0 (edge#471). Using
+/// the same slow reference on both sides keeps a raised night from erasing the
+/// day. Null only when there is neither a usable history nor a [today].
+double? steadyRestingHr(double? today, List<double> priorNights) {
+  final valid = [
+    for (final v in priorNights)
+      if (v.isFinite && v > 0) v,
+  ];
+  if (valid.length < quietHrrMinDays) {
+    return today != null && today.isFinite && today > 0 ? today : null;
+  }
+  return median(valid.length > quietHrrWindowDays
+      ? valid.sublist(valid.length - quietHrrWindowDays)
+      : valid);
+}
+
 /// A personal quiet-waking level and how many prior days back it.
 class QuietLevel {
   final double hrr;
