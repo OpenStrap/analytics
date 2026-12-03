@@ -169,7 +169,10 @@ class Calories {
           : null;
 
   /// Day total above this multiple of basal is refused by [dailyEnergy]
-  /// (returns null). See the guard there.
+  /// (returns null). See the guard there. Sustained daily expenditure in
+  /// elite endurance athletes tops out around 4.3-5x BMR (Westerterp et al.
+  /// 1986, Int J Sports Med; Saris et al. 1989, Tour de France), so a single
+  /// wrist-HR day above 5x is treated as artifact, not billed.
   static const double maxDailyEnergyBasalMultiple = 5.0;
 
   /// False when a day's [total] is above [maxDailyEnergyBasalMultiple] x
