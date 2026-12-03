@@ -333,7 +333,7 @@ class IncrementalMinuteMetrics {
         strain: strain,
         minutes: minutes,
         energy: _basalPerMinute == null ||
-                !Calories.dayEnergyPlausible(basal, basal + active)
+                !Calories.dayEnergyPlausible(_basalPerMinute!, basal + active)
             ? null
             : (
                 total: basal + active,

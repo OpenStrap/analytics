@@ -175,10 +175,12 @@ class Calories {
   /// wrist-HR day above 5x is treated as artifact, not billed.
   static const double maxDailyEnergyBasalMultiple = 5.0;
 
-  /// False when a day's [total] is above [maxDailyEnergyBasalMultiple] x
-  /// [basal]. Shared by [dailyEnergy] and the incremental path.
-  static bool dayEnergyPlausible(double basal, double total) =>
-      !(basal > 0 && total > maxDailyEnergyBasalMultiple * basal);
+  /// False when [total] is above [maxDailyEnergyBasalMultiple] x a full
+  /// 1440-minute basal. The ceiling is a fixed daily number, not pro-rated by
+  /// the window: a 60 minute walk is judged the same as inside a full day.
+  /// Shared by [dailyEnergy] and the incremental path.
+  static bool dayEnergyPlausible(double basalPerMin, double total) =>
+      !(basalPerMin > 0 && total > maxDailyEnergyBasalMultiple * basalPerMin * 1440);
 
   /// 60 s/min × 4.184 kJ/kcal.
   static const double workoutDivisor = 251.04;
@@ -368,7 +370,7 @@ class Calories {
     // 1989); a single day above 5x basal is not credible from a wrist HR
     // stream. ponytail: one constant; a motion-corroborated gate needs accel
     // in this signature.
-    if (!dayEnergyPlausible(basal, basal + active)) return null;
+    if (!dayEnergyPlausible(basalPerMin, basal + active)) return null;
     return (
       total: basal + active,
       active: active,

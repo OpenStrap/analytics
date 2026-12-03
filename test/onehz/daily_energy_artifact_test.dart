@@ -28,4 +28,9 @@ void main() {
   test('quiet day below the gate unchanged', () {
     expect(day(hours(100, 14))!['active'], 0);
   });
+  test('a short window is judged by the same daily ceiling', () {
+    final e = Calories.dailyEnergy(hours(130, 1),
+        profile: p, hrmax: 183.5, restingHr: 55, dayMinutes: 60);
+    expect(e, isNotNull);
+  });
 }
