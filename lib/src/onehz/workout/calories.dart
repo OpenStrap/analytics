@@ -168,6 +168,15 @@ class Calories {
           ? restingHr + activeHRRFraction * (hrmax - restingHr)
           : null;
 
+  /// Day total above this multiple of basal is refused by [dailyEnergy]
+  /// (returns null). See the guard there.
+  static const double maxDailyEnergyBasalMultiple = 5.0;
+
+  /// False when a day's [total] is above [maxDailyEnergyBasalMultiple] x
+  /// [basal]. Shared by [dailyEnergy] and the incremental path.
+  static bool dayEnergyPlausible(double basal, double total) =>
+      !(basal > 0 && total > maxDailyEnergyBasalMultiple * basal);
+
   /// 60 s/min × 4.184 kJ/kcal.
   static const double workoutDivisor = 251.04;
 
@@ -349,6 +358,14 @@ class Calories {
     }
     active += walking;
     final basal = basalPerMin * dayMinutes;
+    // Implausible-day guard (issue #111): hours of motion-artifact HR above the
+    // gate bill 7-9k kcal days. Abstain, never cap (a cap is a substituted
+    // number). Ceiling: the highest multi-week means reported for elite
+    // cyclists in the Tour de France are ~4.3-5x BMR (Westerterp 1986, Saris
+    // 1989); a single day above 5x basal is not credible from a wrist HR
+    // stream. ponytail: one constant; a motion-corroborated gate needs accel
+    // in this signature.
+    if (!dayEnergyPlausible(basal, basal + active)) return null;
     return (
       total: basal + active,
       active: active,

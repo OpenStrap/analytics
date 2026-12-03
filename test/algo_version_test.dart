@@ -16,6 +16,6 @@ void main() {
     };
     expect({for (final g in kAnalyticsGroupRegistry.groups)
       if (g.counter != 1) g.id: g.counter},
-      {for (final id in changed) id: 2});
+      {for (final id in changed) id: id == 'found.energy' ? 3 : 2}); // 3: #111 implausible-day abstention
   });
 }

@@ -118,7 +118,7 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
   GroupDecl(
     id: 'found.energy',
     kind: GroupKind.foundation,
-    counter: 2,
+    counter: 3,
     members: ['Calories.dailyEnergy'],
     api: ['Calories.minuteEnergy', 'Calories.estimateBoutCalories'],
     files: ['lib/src/onehz/workout/calories.dart'],
