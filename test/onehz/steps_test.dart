@@ -849,7 +849,7 @@ void main() {
       // number in front of it is what decides.
       final profile = const WorkoutUserProfile(
           weightKg: 80, heightCm: 180, age: 30, sex: 'male');
-      final hr = List<double>.filled(1440, 111.0);
+      final hr = List<double>.filled(480, 111.0); // 8 h: a 24 h day at 111 is refused (#111)
       final wide = Calories.dailyEnergy(hr,
           profile: profile, hrmax: 190, restingHr: 60)!;
       final tanaka = Calories.dailyEnergy(hr,
