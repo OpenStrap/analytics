@@ -137,7 +137,7 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
   GroupDecl(
     id: 'sleep.stage',
     kind: GroupKind.algorithm,
-    counter: 2,
+    counter: 3, // 3: session avgHrv follows the low-HR RMSSD gate's second look
     members: ['segmentSleep', 'stageMinuteRanges', 'cardioStager'],
     api: [
       'resetCardioObservations',
@@ -190,7 +190,7 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
   GroupDecl(
     id: 'hrv.freq',
     kind: GroupKind.algorithm,
-    counter: 2,
+    counter: 3, // 3: low-HR RMSSD gate reads an unbroken stream (abstention)
     members: ['hrvFreq'],
     api: [
       'nightHrvShape',
