@@ -1539,11 +1539,12 @@ class MinOps extends Ops<MinIn> {
     // trimp, strain and daily energy.
     expect(m.minutes, isNull, reason: 'summary requests omit minute artifacts');
     final trimp = banisterTrimp(i.hr, restingHr: c.$1, maxHr: c.$2, sex: c.$3);
-    final strain = strainScoreMetric(trimp.value,
-        wakeMinutes: i.hr.length.toDouble(),
+    final strain = strainScoreFromSeries(i.hr,
+        restingHr: c.$1,
+        maxHr: c.$2,
         quietHrr: c.$6,
-        quietSettled: false,
-        female: c.$3 == Sex.female);
+        sex: c.$3,
+        quietSettled: false);
     metricEnvelope(m.trimp, trimp);
     numberClose(m.trimp.value, trimp.value);
     metricEnvelope(m.strain, strain);
