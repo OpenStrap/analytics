@@ -457,6 +457,20 @@ void main() {
       expect(out[22].flagged, isTrue);
     });
 
+    test('a long unscored gap still ends the persistence run', () {
+      final feats = <AnomalyFeatures>[
+        for (var i = 0; i < 20; i++) normalNight(),
+        AnomalyFeatures(rhr: 75, hrv: 4.0, temp: 2000, resp: 14),
+        for (var i = 0; i < 3; i++) AnomalyFeatures(rhr: 55),
+        AnomalyFeatures(rhr: 76, hrv: 4.0, temp: 2000, resp: 14),
+      ];
+      final out = multivariateAnomaly(dates(feats.length), feats,
+          baselineDays: 28, minBaseline: 10, persistDays: 2);
+      expect(out[20].candidate, isTrue);
+      expect(out[24].candidate, isTrue);
+      expect(out[24].flagged, isFalse);
+    });
+
     test('does NOT cry wolf on a normal series', () {
       final feats = [for (var i = 0; i < 25; i++) normalNight()];
       final out = multivariateAnomaly(dates(feats.length), feats,
