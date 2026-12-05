@@ -444,6 +444,19 @@ void main() {
       expect(out[21].drivers.first.label, 'RHR');
     });
 
+    test('persistence run carries across an unscored night', () {
+      final feats = <AnomalyFeatures>[
+        for (var i = 0; i < 20; i++) normalNight(),
+        AnomalyFeatures(rhr: 75, hrv: 4.0, temp: 2000, resp: 14),
+        AnomalyFeatures(rhr: 55), // one feature only, abstains
+        AnomalyFeatures(rhr: 76, hrv: 4.0, temp: 2000, resp: 14),
+      ];
+      final out = multivariateAnomaly(dates(feats.length), feats,
+          baselineDays: 28, minBaseline: 10, persistDays: 2);
+      expect(out[20].candidate, isTrue);
+      expect(out[22].flagged, isTrue);
+    });
+
     test('does NOT cry wolf on a normal series', () {
       final feats = [for (var i = 0; i < 25; i++) normalNight()];
       final out = multivariateAnomaly(dates(feats.length), feats,
