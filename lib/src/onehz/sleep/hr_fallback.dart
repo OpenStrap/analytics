@@ -102,13 +102,17 @@ HrLedWindow? hrLedSleepWindow(
       continue;
     }
     var j = i;
+    var hole = false;
     while (j < n) {
       // A HOLE IN THE RECORD ends the run. Two "low" samples three hours apart
       // are two observations, not a three-hour low-HR stretch — and the run's
       // duration below is WALL CLOCK, so without this the proposed window (the
       // one the user is shown and asked to confirm) was inflated by hours of
       // data we never had.
-      if (j > i && tsSec[j] - tsSec[j - 1] > maxSampleGapSec) break;
+      if (j > i && tsSec[j] - tsSec[j - 1] > maxSampleGapSec) {
+        hole = true;
+        break;
+      }
       if (low(j)) {
         j++;
         continue;
@@ -134,7 +138,9 @@ HrLedWindow? hrLedSleepWindow(
     }
     final dur = tsSec[(j - 1).clamp(0, n - 1)] - tsSec[i];
     runs.add((start: i, end: j, dur: dur));
-    i = j + 1;
+    // After a hole j is the first sample of the next stretch, still a candidate
+    // run start; every other break stops on a non-low j.
+    i = hole ? j : j + 1;
   }
 
   // 5. Defer a dip still going at the cut, and every dip chained to it the
