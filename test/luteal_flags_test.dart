@@ -31,6 +31,13 @@ void main() {
         [false]);
   });
 
+  test('a closed cycle of exactly the cap still counts', () {
+    // 01-01 to 03-02 is 60 days: second half starts at day 30
+    expect(
+        lutealFlags(['2026-01-20', '2026-02-15'], ['2026-01-01', '2026-03-02']),
+        [false, true]);
+  });
+
   test('one logged start has no length to count with', () {
     expect(lutealFlags(['2026-02-20'], ['2026-01-01']), [false]);
   });

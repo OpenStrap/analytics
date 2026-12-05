@@ -278,6 +278,9 @@ Metric<List<OvulationEvent>> menstrualCoverline(
 /// so the open cycle contributes nothing rather than a guess. One completed
 /// cycle is enough to give the open one a length.
 ///
+/// A closed cycle longer than the 60 day cap is a missed log and counts for
+/// nothing.
+///
 /// A date more than 1.5 cycles past its start is a lapse in logging, not a
 /// four-week luteal phase — it stops counting.
 List<bool> lutealFlags(List<String> dates, List<String> cycleStartDates) {
