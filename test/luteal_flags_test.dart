@@ -25,6 +25,12 @@ void main() {
         [false, true, false]);
   });
 
+  test('a gap over the cycle cap is a missed log, not a luteal phase', () {
+    expect(
+        lutealFlags(['2026-11-10'], ['2026-09-01', '2026-09-29', '2026-12-22']),
+        [false]);
+  });
+
   test('one logged start has no length to count with', () {
     expect(lutealFlags(['2026-02-20'], ['2026-01-01']), [false]);
   });

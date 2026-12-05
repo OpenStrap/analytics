@@ -21,6 +21,7 @@
 import '../types.dart';
 import '../util.dart';
 import '../foundations/baseline.dart';
+import 'cycle_lengths.dart' show cycleLengthImplausibleGapDays;
 
 // ---------------------------------------------------------------------------
 // 1. Skin-temp z-score illness flag (cycle-aware)
@@ -314,6 +315,8 @@ List<bool> lutealFlags(List<String> dates, List<String> cycleStartDates) {
         ? starts[si + 1].difference(starts[si]).inDays.toDouble()
         : medianGap;
     if (len == null || len < 15) continue;
+    // a gap past the cycle cap is a missed log, not a cycle
+    if (len > cycleLengthImplausibleGapDays) continue;
     if (elapsed > 1.5 * len) continue; // stale log, not a long luteal phase
     if (elapsed >= len / 2) out[i] = true;
   }
