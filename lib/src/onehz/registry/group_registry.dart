@@ -330,6 +330,7 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
       'lib/src/onehz/incremental_core.dart',
       'lib/src/onehz/wellness/anomaly.dart',
       'lib/src/onehz/wellness/changepoint.dart',
+      'lib/src/onehz/wellness/cycle_lengths.dart',
       'lib/src/onehz/wellness/readiness_composite.dart',
       'lib/src/onehz/wellness/temp_circadian.dart',
       'lib/src/onehz/wellness/temp_health.dart',

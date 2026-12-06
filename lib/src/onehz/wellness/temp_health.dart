@@ -21,6 +21,7 @@
 import '../types.dart';
 import '../util.dart';
 import '../foundations/baseline.dart';
+import 'cycle_lengths.dart' show cycleLengthImplausibleGapDays;
 
 // ---------------------------------------------------------------------------
 // 1. Skin-temp z-score illness flag (cycle-aware)
@@ -277,6 +278,9 @@ Metric<List<OvulationEvent>> menstrualCoverline(
 /// so the open cycle contributes nothing rather than a guess. One completed
 /// cycle is enough to give the open one a length.
 ///
+/// A closed cycle longer than the 60 day cap is a missed log and counts for
+/// nothing.
+///
 /// A date more than 1.5 cycles past its start is a lapse in logging, not a
 /// four-week luteal phase — it stops counting.
 List<bool> lutealFlags(List<String> dates, List<String> cycleStartDates) {
@@ -314,6 +318,8 @@ List<bool> lutealFlags(List<String> dates, List<String> cycleStartDates) {
         ? starts[si + 1].difference(starts[si]).inDays.toDouble()
         : medianGap;
     if (len == null || len < 15) continue;
+    // a gap past the cycle cap is a missed log, not a cycle
+    if (len > cycleLengthImplausibleGapDays) continue;
     if (elapsed > 1.5 * len) continue; // stale log, not a long luteal phase
     if (elapsed >= len / 2) out[i] = true;
   }
