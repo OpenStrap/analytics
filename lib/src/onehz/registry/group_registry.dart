@@ -118,7 +118,7 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
   GroupDecl(
     id: 'found.energy',
     kind: GroupKind.foundation,
-    counter: 2,
+    counter: 3,
     members: ['Calories.dailyEnergy'],
     api: ['Calories.minuteEnergy', 'Calories.estimateBoutCalories'],
     files: ['lib/src/onehz/workout/calories.dart'],
@@ -330,6 +330,7 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
       'lib/src/onehz/incremental_core.dart',
       'lib/src/onehz/wellness/anomaly.dart',
       'lib/src/onehz/wellness/changepoint.dart',
+      'lib/src/onehz/wellness/cycle_lengths.dart',
       'lib/src/onehz/wellness/readiness_composite.dart',
       'lib/src/onehz/wellness/temp_circadian.dart',
       'lib/src/onehz/wellness/temp_health.dart',

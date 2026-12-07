@@ -18,6 +18,6 @@ void main() {
     const since = {'found.core': 3};
     expect({for (final g in kAnalyticsGroupRegistry.groups)
       if (g.counter != 1) g.id: g.counter},
-      {for (final id in changed) id: since[id] ?? 2});
+      {for (final id in changed) id: since[id] ?? (id == 'found.energy' ? 3 : 2)}); // found.energy 3: #111 implausible-day abstention
   });
 }

@@ -84,11 +84,12 @@ void minuteClose(MinuteMetrics actual, List<int> keys, List<double> hr,
     double? quietHrr = .12,
     bool quietSettled = false}) {
   final trimp = banisterTrimp(hr, restingHr: rhr, maxHr: maxHr, sex: sex);
-  final strain = strainScoreMetric(trimp.value,
-      wakeMinutes: hr.length.toDouble(),
+  final strain = strainScoreFromSeries(hr,
+      restingHr: rhr,
+      maxHr: maxHr,
       quietHrr: quietHrr,
-      quietSettled: quietSettled,
-      female: sex == Sex.female);
+      sex: sex,
+      quietSettled: quietSettled);
   metricEnvelope(actual.trimp, trimp);
   numberClose(actual.trimp.value, trimp.value);
   metricEnvelope(actual.strain, strain);

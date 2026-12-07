@@ -18,11 +18,12 @@ void _summaryClose(
   expect(actual.minutes, isNull,
       reason: 'summary requests omit minute artifacts');
   final trimp = banisterTrimp(hr, restingHr: rhr, maxHr: maxHr, sex: sex);
-  final strain = strainScoreMetric(trimp.value,
-      wakeMinutes: hr.length.toDouble(),
+  final strain = strainScoreFromSeries(hr,
+      restingHr: rhr,
+      maxHr: maxHr,
       quietHrr: quietHrr,
-      quietSettled: false,
-      female: sex == Sex.female);
+      sex: sex,
+      quietSettled: false);
   metricEnvelope(actual.trimp, trimp);
   numberClose(actual.trimp.value, trimp.value);
   metricEnvelope(actual.strain, strain);
@@ -47,6 +48,7 @@ void _summaryClose(
 }
 
 void main() {
+  _register();
   for (final seed in [1, 42, 914]) {
     for (final entry in energyProfiles.entries) {
       for (final chunk in [1, 19]) {
@@ -279,3 +281,27 @@ void main() {
     }
   });
 }
+
+void _strainMatchesBatchWithDropouts() {
+  // 45 quiet-ish minutes below Q, 45 at exercise, 200 strap-off zeros.
+  final hr = <double>[
+    for (var i = 0; i < 400; i++) 58,
+    for (var i = 0; i < 45; i++) 165,
+    for (var i = 0; i < 200; i++) 0,
+  ];
+  final keys = List<int>.generate(hr.length, (i) => i);
+  final got = IncrementalMinuteMetrics().sync(keys, hr,
+      restingHr: 54, maxHr: 186, quietHrr: .12, includeMinuteSeries: false);
+  final want = strainScoreFromSeries(hr,
+      restingHr: 54,
+      maxHr: 186,
+      quietHrr: .12,
+      sex: Sex.male,
+      quietSettled: false);
+  expect(want.value, greaterThan(0));
+  expect(got.strain.value, closeTo(want.value!, 1e-9));
+}
+
+void _register() =>
+    test('incremental strain equals batch strain with off-skin minutes',
+        _strainMatchesBatchWithDropouts);
