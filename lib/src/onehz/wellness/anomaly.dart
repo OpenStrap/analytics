@@ -88,7 +88,9 @@ const _featQuantum = [1.0, 0.0, 1.0, 0.0];
 /// trailing window for the covariance cloud; [minBaseline] min valid nights
 /// before any distance is computed; [chiSqGate] threshold on Mahalanobis²
 /// (see below — no fixed default); [persistDays] consecutive candidate nights
-/// required to flag; [ridge] covariance regularizer fraction.
+/// required to flag; [ridge] covariance regularizer fraction. The run carries
+/// across up to [maxGapNights] unscored nights (illness is when sleep goes
+/// unscored), like illnessCusum.
 ///
 /// [chiSqGate] OPTIONAL fixed Mahalanobis² threshold. When null (default) the
 /// gate is DIMENSION- AND SAMPLE-AWARE: χ²_{0.999, dof} for the number of
@@ -105,6 +107,7 @@ List<AnomalyDay> multivariateAnomaly(
   double? chiSqGate,
   int persistDays = 2,
   double ridge = 0.1,
+  int maxGapNights = 2,
 }) {
   final n = feats.length;
   final out = <AnomalyDay>[];
@@ -147,7 +150,6 @@ List<AnomalyDay> multivariateAnomaly(
         need = needBaselineNote(have: bestHave, need: minBaseline);
       }
       out.add(AnomalyDay(dates[i], null, false, false, const [], need: need));
-      run = 0;
       continue;
     }
     // Robust center (median) + scale (MAD, ordinary SD as the coarser fallback)
@@ -187,7 +189,6 @@ List<AnomalyDay> multivariateAnomaly(
     if (keep.length < 2) {
       out.add(AnomalyDay(dates[i], null, false, false, const [],
           need: 'degenerate_baseline:no_dispersion'));
-      run = 0;
       continue;
     }
     // Standardized current vector.
@@ -251,7 +252,7 @@ List<AnomalyDay> multivariateAnomaly(
         .sort((x, y) => y.contribution.abs().compareTo(x.contribution.abs()));
 
     // "N nights running" means CONSECUTIVE NIGHTS, not consecutive rows.
-    if (day[i] - lastScoredDay > 1) run = 0;
+    if (day[i] - lastScoredDay > 1 + maxGapNights) run = 0;
     lastScoredDay = day[i];
 
     // Smallest surviving per-feature baseline drives the gate: the noisiest

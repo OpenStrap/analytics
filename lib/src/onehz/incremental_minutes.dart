@@ -309,11 +309,14 @@ class IncrementalMinuteMetrics {
             tier: Tier.estimate,
             inputs_used: const ['hr_per_min', 'resting_hr', 'max_hr'],
             note: 'Banister exponential TRIMP (wrist HR estimate)');
-    final strain = strainScoreMetric(trimp.value,
-        wakeMinutes: hr.length.toDouble(),
+    // Guarded per-minute form, same as the batch path: off-skin minutes are
+    // skipped and quiet minutes cannot cancel exercise.
+    final strain = strainScoreFromSeries(hr,
+        restingHr: restingHr,
+        maxHr: maxHr,
         quietHrr: quietHrr,
-        quietSettled: quietSettled,
-        female: sex == Sex.female);
+        sex: sex,
+        quietSettled: quietSettled);
     final minutes = !includeMinuteSeries || _basalPerMinute == null
         ? null
         : Calories.assembleMinuteEnergySeries([
@@ -332,7 +335,8 @@ class IncrementalMinuteMetrics {
         trimp: trimp,
         strain: strain,
         minutes: minutes,
-        energy: _basalPerMinute == null
+        energy: _basalPerMinute == null ||
+                !Calories.dayEnergyPlausible(_basalPerMinute!, basal + active)
             ? null
             : (
                 total: basal + active,

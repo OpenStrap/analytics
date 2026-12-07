@@ -90,5 +90,26 @@ void main() {
       expect(w!.offsetSec, lessThanOrEqualTo(t0 + 3 * 3600 + 300),
           reason: 'pre-fix: t0+12000, the end of the awake stretch');
     });
+
+    test('a run starting right after a recording hole keeps its first sample', () {
+      final hr = <double>[];
+      final ts = <int>[];
+      const t0 = 1700000000;
+      var t = t0;
+      void seg(int secs, double bpm) {
+        for (var i = 0; i < secs; i++) {
+          hr.add(bpm);
+          ts.add(t++);
+        }
+      }
+      seg(3 * 3600, 50);
+      t += 6 * 60;
+      final afterHole = t;
+      seg(4 * 3600, 50);
+      final w = hrLedSleepWindow(hr, ts,
+          hrBaseline: List<double>.filled(120, 75));
+      expect(w, isNotNull);
+      expect(w!.onsetSec, afterHole);
+    });
   });
 }
