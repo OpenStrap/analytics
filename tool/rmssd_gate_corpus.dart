@@ -2,8 +2,10 @@
 // gate change. Seeded, no I/O except print. Run it on main and on the branch
 // and diff the output:
 //
-//   dart run tool/rmssd_gate_corpus.dart > /tmp/gate_branch.txt
-//   git stash / switch to main, run again > /tmp/gate_main.txt
+//   cp tool/rmssd_gate_corpus.dart tool/rmssd_gate_corpus_run.dart   # untracked copy
+//   dart run tool/rmssd_gate_corpus_run.dart > /tmp/gate_branch.txt
+//   git switch main   # this file is new here, the untracked copy stays
+//   dart run tool/rmssd_gate_corpus_run.dart > /tmp/gate_main.txt
 //   diff /tmp/gate_main.txt /tmp/gate_branch.txt
 //
 // One line per night: corpus, parameters, then the sleep-session headline
