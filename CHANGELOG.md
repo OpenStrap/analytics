@@ -68,6 +68,32 @@
 - `Calories.hourlyRollup` — hourly sums of covered minutes with per-hour
   coverage; an hour with no covered minute is null, not zero.
 
+### Give a refused low-heart-rate night a second look
+
+Breathing at f cycles/beat puts the lag-1 ACF of successive differences near
+cos 2πf (Hirsch & Bishop 1981 for the respiratory sinus arrhythmia behind
+it), so at a resting HR in the low 40s ordinary breathing reads past the
+−0.35 jitter floor. The spectral exemption exists for that night but needs 20
+unbroken 64-beat segments, and on a WHOOP 4 night the strict 20 % ectopic
+filter, strap dropouts and the 5-min window edges cut the stream into runs
+with a median of 6–11 beats (3–14 segments). On six real nights at HR 43–47
+every headline was refused; each now publishes 108–131 ms, against Garmin
+readings of 116–130 ms for the same nights.
+
+When the existing verdict refuses, `sleepSessionRmssdDetail` and
+`nocturnalRmssd` now judge the contributing windows again as one stream. ACF1
+is taken on the strict 20 % stream; only the session headline's noise share
+reads a 30 % stream (`kGateEctopicThreshold`, ESTIMATE: an engineering choice,
+not a published value), because a 30 % ACF1 lets an ectopic pair lift white
+noise over the floor. The second look runs only for a night the existing
+path leaves blank (refused, and no steady-breathing fallback), so no published
+value changes: only some blank nights publish. RMSSD values and every threshold are unchanged. `tool/rmssd_gate_corpus.dart`
+reproduces the synthetic evidence: against main, 332 nights (typical HR,
+white noise with ectopic and missed beats, low HR, misplaced beats) show no
+night lost and no value changed, 3 headlines and 1 `nocturnalRmssd` gained,
+and all 108 noise nights still refused. `hrv.freq` moves to counter 3, and
+`sleep.stage` with it: the stager's session average HRV reads the same gate.
+
 ### Review input and gap validity
 
 HRV time, nocturnal and session RMSSD abstain on non-finite NN intervals before
