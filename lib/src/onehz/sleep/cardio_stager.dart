@@ -1175,23 +1175,24 @@ CardioStagerResult classifyCardioEpochs(
     // 15 bpm above the usual for hours (late meal, alcohol, a warm room) while
     // the wrist was dead still read as one long wake block, i.e. the sleep-onset
     // transient described above came back through the profile. So the gate is
-    // the higher of (a) the old absolute blend, which only ever delays wake when
-    // the profile sits above tonight, and (b) tonight's own median plus a lift
-    // blended toward the profile's (arousal minus sleeping median), which is the
-    // part of the profile that personalises sensitivity.
+    // the highest of (a) tonight's own unprofiled gate, the floor, (b) the old
+    // absolute blend, which only ever delays wake when the profile sits above
+    // tonight, and (c) tonight's own median plus a lift blended toward the
+    // profile's (arousal minus sleeping median), the part of the profile that
+    // personalises sensitivity.
     final profLift = (profile.hrArousal != null && profile.hrSleepMedian != null)
         ? profile.hrArousal! - profile.hrSleepMedian!
         : null;
     for (var e = 0; e < nEpoch; e++) {
+      final floor = hrArousalLocal[e];
       final localMed = hrMedLocal[e];
-      final localLift = hrArousalLocal[e] - localMed;
-      final absolute = blendP(hrArousalLocal[e], profile.hrArousal);
+      final localLift = floor - localMed;
+      var gate = blendP(floor, profile.hrArousal);
       if (profLift != null && profLift > 0) {
         final lifted = localMed + blendP(localLift, profLift);
-        hrArousalLocal[e] = lifted > absolute ? lifted : absolute;
-      } else {
-        hrArousalLocal[e] = absolute;
+        if (lifted > gate) gate = lifted;
       }
+      hrArousalLocal[e] = gate > floor ? gate : floor;
       hrMedLocal[e] = blendP(localMed, profile.hrSleepMedian);
       hrP25Local[e] = blendP(hrP25Local[e], profile.hrFloorP25);
     }
