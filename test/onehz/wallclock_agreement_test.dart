@@ -85,6 +85,15 @@ String? _at(List<(int, int, String)> segs, int rel) {
 void main() {
   final night = _load();
 
+  // This file guards the epoch GRID against a hypnogram frozen before the
+  // still-wrist wake rule existed. On this real night the rule changes 43 of
+  // 1068 epochs (0.960 agreement), which is the rule doing its job and not a
+  // grid regression, so the grid is checked with the rule off. The rule has its
+  // own test (sleep_still_wake_rule_test.dart).
+  final savedRule = cardioWakeNeedsMotion;
+  setUp(() => cardioWakeNeedsMotion = false);
+  tearDown(() => cardioWakeNeedsMotion = savedRule);
+
   test('fixtures are present', () {
     expect(night, isNotNull);
     expect(night!.seconds, greaterThan(32000));
