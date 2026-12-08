@@ -34,7 +34,13 @@ SleepSegmentation _night() {
 void main() {
   test('profile blend does not turn a still, high-HR early night into wake', () {
     final saved = cardioUserProfile;
-    addTearDown(() => cardioUserProfile = saved);
+    final savedRule = cardioWakeNeedsMotion;
+    addTearDown(() {
+      cardioUserProfile = saved;
+      cardioWakeNeedsMotion = savedRule;
+    });
+    // the profile change is under test here, not the motion rule
+    cardioWakeNeedsMotion = false;
     cardioUserProfile = null;
     final cold = _night().tstSec!;
     cardioUserProfile = const SleepUserProfile(

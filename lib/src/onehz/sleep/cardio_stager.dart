@@ -1260,6 +1260,8 @@ CardioStagerResult classifyCardioEpochs(
     wakeCand[e] = hrUp || bigMoveWake;
   }
   // Without usable motion nothing can corroborate: keep the HR-led labels.
+  // Runs and the movement search stay inside one recording segment: pooled
+  // segments sit side by side in these arrays, hours apart in real time.
   if (cardioWakeNeedsMotion && motUsable) {
     var a = 0;
     while (a < nEpoch) {
@@ -1267,13 +1269,14 @@ CardioStagerResult classifyCardioEpochs(
         a++;
         continue;
       }
+      final segLo = segOf.lo[a], segHi = segOf.hi[a]; // hi is exclusive
       var b = a;
-      while (b + 1 < nEpoch && wakeCand[b + 1]) {
+      while (b + 1 < segHi && wakeCand[b + 1]) {
         b++;
       }
       var moved = false;
-      for (var k = math.max(0, a - _wakeMoveMarginEpochs);
-          k <= math.min(nEpoch - 1, b + _wakeMoveMarginEpochs);
+      for (var k = math.max(segLo, a - _wakeMoveMarginEpochs);
+          k <= math.min(segHi - 1, b + _wakeMoveMarginEpochs);
           k++) {
         if (bigMove(k)) {
           moved = true;
