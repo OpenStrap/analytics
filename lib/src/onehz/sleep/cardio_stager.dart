@@ -381,6 +381,13 @@ class SleepNightObservation {
 /// synchronous-scope use only.
 SleepUserProfile? cardioUserProfile;
 
+/// Whether a run of wake epochs that rests on heart rate alone is kept. On: it
+/// needs a big movement inside the run or within [_wakeMoveMarginEpochs] of its
+/// ends, else it is scored as sleep. Off: the previous behaviour. A switch
+/// (not a parameter) so an evaluation can run both in one process.
+bool cardioWakeNeedsMotion = true;
+const int _wakeMoveMarginEpochs = 2;
+
 /// When true, [cardioStager] appends one [SleepNightObservation] per run to an
 /// internal buffer. The edge sets this before a night's staging and reads the
 /// buffer with [takeCardioObservations] afterward to fold the MAIN sleep.
@@ -1162,9 +1169,30 @@ CardioStagerResult classifyCardioEpochs(
   }
   // Blend the per-epoch LOCAL HR gates toward the sleeper's rolling profile.
   if (profile != null && _pw > 0) {
+    // The profile may make wake HARDER to score than tonight's own baseline,
+    // never EASIER. Blending the arousal gate as an absolute bpm toward the
+    // sleeper's usual level dragged it down to that level: a night whose HR sat
+    // 15 bpm above the usual for hours (late meal, alcohol, a warm room) while
+    // the wrist was dead still read as one long wake block, i.e. the sleep-onset
+    // transient described above came back through the profile. So the gate is
+    // the higher of (a) the old absolute blend, which only ever delays wake when
+    // the profile sits above tonight, and (b) tonight's own median plus a lift
+    // blended toward the profile's (arousal minus sleeping median), which is the
+    // part of the profile that personalises sensitivity.
+    final profLift = (profile.hrArousal != null && profile.hrSleepMedian != null)
+        ? profile.hrArousal! - profile.hrSleepMedian!
+        : null;
     for (var e = 0; e < nEpoch; e++) {
-      hrMedLocal[e] = blendP(hrMedLocal[e], profile.hrSleepMedian);
-      hrArousalLocal[e] = blendP(hrArousalLocal[e], profile.hrArousal);
+      final localMed = hrMedLocal[e];
+      final localLift = hrArousalLocal[e] - localMed;
+      final absolute = blendP(hrArousalLocal[e], profile.hrArousal);
+      if (profLift != null && profLift > 0) {
+        final lifted = localMed + blendP(localLift, profLift);
+        hrArousalLocal[e] = lifted > absolute ? lifted : absolute;
+      } else {
+        hrArousalLocal[e] = absolute;
+      }
+      hrMedLocal[e] = blendP(localMed, profile.hrSleepMedian);
       hrP25Local[e] = blendP(hrP25Local[e], profile.hrFloorP25);
     }
   }
@@ -1219,9 +1247,48 @@ CardioStagerResult classifyCardioEpochs(
   // the labels below are unchanged by keeping them.
   final remScores = List<double?>.filled(nEpoch, null);
   final deepScores = List<double?>.filled(nEpoch, null);
+  // WAKE candidates first, so a run that rests on heart rate alone can be
+  // judged as a run. Wrist scoring from movement (Cole-Kripke, Webster) calls
+  // immobility sleep, and an HR rise on a wrist that never moves is how REM and
+  // brief arousals look, not waking.
+  final wakeCand = List<bool>.filled(nEpoch, false);
   for (var e = 0; e < nEpoch; e++) {
-    final hrMed = hrMedLocal[e];
-    final hrArousal = hrArousalLocal[e];
+    final hrUp = !hr[e].isNaN && hr[e] >= hrArousalLocal[e];
+    final bigPrev = e > segOf.lo[e] && bigMove(e - 1);
+    final bigMoveWake =
+        bigMove(e) && ((!hr[e].isNaN && hr[e] >= hrMedLocal[e]) || bigPrev);
+    wakeCand[e] = hrUp || bigMoveWake;
+  }
+  // Without usable motion nothing can corroborate: keep the HR-led labels.
+  if (cardioWakeNeedsMotion && motUsable) {
+    var a = 0;
+    while (a < nEpoch) {
+      if (!wakeCand[a]) {
+        a++;
+        continue;
+      }
+      var b = a;
+      while (b + 1 < nEpoch && wakeCand[b + 1]) {
+        b++;
+      }
+      var moved = false;
+      for (var k = math.max(0, a - _wakeMoveMarginEpochs);
+          k <= math.min(nEpoch - 1, b + _wakeMoveMarginEpochs);
+          k++) {
+        if (bigMove(k)) {
+          moved = true;
+          break;
+        }
+      }
+      if (!moved) {
+        for (var k = a; k <= b; k++) {
+          wakeCand[k] = false;
+        }
+      }
+      a = b + 1;
+    }
+  }
+  for (var e = 0; e < nEpoch; e++) {
     // WAKE is autonomic-led: HR risen to/above the arousal threshold, OR a big
     // movement that ALSO carries some HR lift (truly up), OR sustained big
     // movement. Movement at sleeping HR = repositioning, NOT wake.
@@ -1234,11 +1301,7 @@ CardioStagerResult classifyCardioEpochs(
     // made where the numbers are: `segmentSleep` labels a second with no HR
     // within half an epoch 'unobserved' and keeps it out of TST, WASO and the
     // efficiency denominator.
-    final hrUp = !hr[e].isNaN && hr[e] >= hrArousal;
-    final bigPrev = e > segOf.lo[e] && bigMove(e - 1);
-    final bigMoveWake =
-        bigMove(e) && ((!hr[e].isNaN && hr[e] >= hrMed) || bigPrev);
-    if (hrUp || bigMoveWake) {
+    if (wakeCand[e]) {
       stages[e] = SleepStage.wake;
       continue;
     }
