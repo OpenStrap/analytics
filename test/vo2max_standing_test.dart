@@ -41,39 +41,48 @@ void main() {
   });
 
   group('fitnessAge', () {
-    test('a decade mean lands on that decade midpoint', () {
-      expect(fitnessAge(vo2max: 47.2, sex: 'm').value!.ageYears,
-          closeTo(44.5, 1e-9));
-      expect(fitnessAge(vo2max: 34.4, sex: 'f').value!.ageYears,
-          closeTo(54.5, 1e-9));
+    test('the average person of that age and sex gets their own age', () {
+      // men 40-49 mean 47.2 sits at 44.5
+      expect(fitnessAge(vo2max: 47.2, ageYears: 45, sex: 'm').value!.ageYears,
+          closeTo(45 - (47.2 - 47.0) * 0.434, 0.05));
     });
 
-    test('interpolates between decades', () {
-      // men 49.1 (34.5) .. 47.2 (44.5): halfway is 48.15 -> 39.5
-      expect(fitnessAge(vo2max: 48.15, sex: 'm').value!.ageYears,
-          closeTo(39.5, 1e-9));
+    test('a MET above average is about 1.5 years younger', () {
+      final avg = fitnessAge(vo2max: 47.2, ageYears: 44, sex: 'm').value!;
+      final fit = fitnessAge(vo2max: 50.7, ageYears: 44, sex: 'm').value!;
+      expect(avg.ageYears - fit.ageYears, closeTo(1.52, 0.01));
     });
 
-    test('clamps beyond the table and says so', () {
-      final hi = fitnessAge(vo2max: 70, sex: 'm').value!;
-      expect((hi.ageYears, hi.clamped), (24.5, true));
-      final lo = fitnessAge(vo2max: 20, sex: 'f').value!;
-      expect((lo.ageYears, lo.clamped), (74.5, true));
+    test('an ordinary 18-year-old stays within a few years of 18', () {
+      for (final v in [60.0, 54.0, 50.0, 46.0, 42.0]) {
+        final a = fitnessAge(vo2max: v, ageYears: 18, sex: 'm').value!.ageYears;
+        expect(a, inInclusiveRange(18, 24), reason: 'vo2max $v');
+      }
     });
 
-    test('abstains without a known sex or a usable VO2max', () {
-      expect(fitnessAge(vo2max: 40, sex: null).present, isFalse);
-      expect(fitnessAge(vo2max: 40, sex: 'x').present, isFalse);
-      expect(fitnessAge(vo2max: 0, sex: 'm').present, isFalse);
-      expect(fitnessAge(vo2max: double.nan, sex: 'm').present, isFalse);
+    test('floored at 18 and says so', () {
+      final f = fitnessAge(vo2max: 80, ageYears: 18, sex: 'm').value!;
+      expect((f.ageYears, f.clamped), (18.0, true));
+    });
+
+    test('abstains without a known age, sex or a usable VO2max', () {
+      expect(fitnessAge(vo2max: 40, ageYears: 30, sex: null).present, isFalse);
+      expect(fitnessAge(vo2max: 40, ageYears: 30, sex: 'x').present, isFalse);
+      expect(fitnessAge(vo2max: 40, ageYears: null, sex: 'm').present, isFalse);
+      expect(fitnessAge(vo2max: 40, ageYears: 12, sex: 'm').present, isFalse);
+      expect(fitnessAge(vo2max: 0, ageYears: 30, sex: 'm').present, isFalse);
+      expect(
+          fitnessAge(vo2max: double.nan, ageYears: 30, sex: 'm').present, isFalse);
     });
 
     test('confidence never exceeds the input or the ceiling', () {
       expect(
-          fitnessAge(vo2max: 40, sex: 'm', vo2maxConfidence: 0.3).confidence,
+          fitnessAge(vo2max: 40, ageYears: 30, sex: 'm', vo2maxConfidence: 0.3)
+              .confidence,
           0.3);
       expect(
-          fitnessAge(vo2max: 40, sex: 'm', vo2maxConfidence: 0.9).confidence,
+          fitnessAge(vo2max: 40, ageYears: 30, sex: 'm', vo2maxConfidence: 0.9)
+              .confidence,
           0.5);
     });
   });

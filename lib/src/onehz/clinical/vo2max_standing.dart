@@ -8,26 +8,36 @@
 // The count and window below are this project's own choices, not published
 // constants: ESTIMATE tier, to be tuned against real users' runs.
 //
-// FITNESS AGE. The age at which the average healthy person of the same sex has
-// the wearer's VO2max. It is a lookup against measured reference data, not a
-// biological-age clock: it says nothing about anything but aerobic fitness.
+// FITNESS AGE. The VO2max-based age: your age, moved by how far your VO2max sits
+// from the average for your age and sex, at the rate that gap changes
+// all-cause mortality risk. It is a risk-equivalent age for ONE factor, not a
+// biological-age clock, and it moves a few years either side of your real age,
+// not decades. (Reading the age off a table of average VO2max by age instead
+// swings an ordinary person 10 to 20 years, because people of one age differ by
+// about 8 mL/kg/min and the average falls only ~0.5 per year.)
 //
-//   Loe H, Rognmo O, Saltin B, Wisloff U. Aerobic capacity reference data in
-//   3816 healthy men and women 20-90 years. PLoS ONE 8(5):e64319 (2013).
-//   HUNT 3 Fitness Study, Norway, treadmill-measured VO2max, mean mL/kg/min by
-//   decade (Table 2):
+//   1. Reference mean VO2max for your age and sex: Loe H, Rognmo O, Saltin B,
+//      Wisloff U. PLoS ONE 8(5):e64319 (2013), HUNT 3 Fitness Study, Table 2,
+//      mean mL/kg/min by decade (midpoints 24.5 ... 74.5, held flat outside):
 //
 //        20-29  30-39  40-49  50-59  60-69  70+
 //   men   54.4   49.1   47.2   42.6   39.2  35.3
 //   women 43.0   40.0   38.4   34.4   31.1  28.3
 //
-// Each decade's mean is placed at its midpoint age (24.5 ... 64.5) and the
-// 70+ group at 74.5 (the paper's open-ended group has no midpoint; this is an
-// assumption). The fitness age is read off the line between neighbouring
-// decades, and clamped to 24.5 / 74.5 with a note beyond them.
+//      The 70+ group is placed at 74.5, an assumption (the paper's group is
+//      open-ended). Under 25 the 20-29 mean is used as is.
+//   2. Mortality per unit of fitness: Kodama S et al. JAMA 301(19):2024-35
+//      (2009), meta-analysis of 33 studies: pooled all-cause mortality RR 0.87
+//      (95% CI 0.84-0.90) per 1-MET (3.5 mL/kg/min) higher VO2max.
+//   3. Mortality to years: Gompertz slope 0.09165 per year of age, the constant
+//      Levine et al. use to turn a mortality score into an age (PhenoAge,
+//      Aging 10:573-591 (2018), as corrected in PLoS Med). So one MET is
+//      ln(0.87)/0.09165 = -1.52 years, 0.434 years per mL/kg/min.
 //
-// HONESTY: the cohort is a Norwegian, healthy, treadmill-tested population and
-// the wearer's number is a wrist-HR estimate, so the age is indicative only.
+// HONESTY: ESTIMATE tier. The RR comes from lab-measured fitness in healthy
+// adults and ours is a wrist-heart-rate estimate (noisier, which can only
+// overstate the effect); the cohort is Norwegian; the log-linear step is a
+// simplification. The age is floored at 18.
 
 import 'dart:math' as math;
 
@@ -111,36 +121,61 @@ const List<double> _normAges = [24.5, 34.5, 44.5, 54.5, 64.5, 74.5];
 const List<double> _normMen = [54.4, 49.1, 47.2, 42.6, 39.2, 35.3];
 const List<double> _normWomen = [43.0, 40.0, 38.4, 34.4, 31.1, 28.3];
 
+/// Mortality risk ratio per 1-MET higher VO2max (Kodama 2009).
+const double fitnessRiskRatioPerMet = 0.87;
+
+/// Gompertz slope per year of age (Levine 2018, corrected).
+const double fitnessGompertzSlope = 0.09165;
+
+/// mL/kg/min in one MET.
+const double _mlPerMet = 3.5;
+
+/// The youngest age reported.
+const double fitnessAgeFloor = 18;
+
 class FitnessAge {
   final double ageYears;
 
-  /// True when the VO2max sits beyond the table: the age is then the table's
-  /// edge, not a measurement.
+  /// True when the floor was applied.
   final bool clamped;
   const FitnessAge({required this.ageYears, required this.clamped});
   Map<String, dynamic> toJson() =>
       {'age_years': round6(ageYears), 'clamped': clamped};
 }
 
-/// Fitness age from a VO2max (mL/kg/min) and sex (`'m'` or `'f'`).
-/// [vo2maxConfidence] is the confidence of the VO2max it came from; the result
-/// never exceeds it or [vo2maxStandingConfidence].
+double _referenceMean(double age, List<double> norm) {
+  if (age <= _normAges.first) return norm.first;
+  if (age >= _normAges.last) return norm.last;
+  for (var i = 0; i < norm.length - 1; i++) {
+    if (age <= _normAges[i + 1]) {
+      final t = (age - _normAges[i]) / (_normAges[i + 1] - _normAges[i]);
+      return norm[i] + t * (norm[i + 1] - norm[i]);
+    }
+  }
+  return norm.last;
+}
+
+/// VO2max-based age from a VO2max (mL/kg/min), the wearer's real [ageYears]
+/// and [sex] (`'m'` or `'f'`). [vo2maxConfidence] is the confidence of the
+/// VO2max it came from; the result never exceeds it or
+/// [vo2maxStandingConfidence].
 Metric<FitnessAge> fitnessAge({
   required double vo2max,
+  required int? ageYears,
   required String? sex,
   double vo2maxConfidence = vo2maxStandingConfidence,
 }) {
-  const inputs = ['vo2max_standing', 'sex'];
+  const inputs = ['vo2max_standing', 'age', 'sex'];
   final norm = switch (sex) {
     'm' => _normMen,
     'f' => _normWomen,
     _ => null,
   };
-  if (norm == null) {
+  if (norm == null || ageYears == null || ageYears < 18 || ageYears > 110) {
     return const Metric<FitnessAge>.absent(
       tier: Tier.estimate,
       inputs_used: inputs,
-      note: 'the reference data is split by sex; set it in the profile',
+      note: 'needs the age and sex in the profile',
     );
   }
   if (!vo2max.isFinite || vo2max <= 0) {
@@ -150,30 +185,18 @@ Metric<FitnessAge> fitnessAge({
       note: 'no usable VO2max',
     );
   }
-  double age;
-  var clamped = false;
-  if (vo2max >= norm.first) {
-    age = _normAges.first;
-    clamped = vo2max > norm.first;
-  } else if (vo2max <= norm.last) {
-    age = _normAges.last;
-    clamped = vo2max < norm.last;
-  } else {
-    age = _normAges.last;
-    for (var i = 0; i < norm.length - 1; i++) {
-      if (vo2max <= norm[i] && vo2max >= norm[i + 1]) {
-        final t = (norm[i] - vo2max) / (norm[i] - norm[i + 1]);
-        age = _normAges[i] + t * (_normAges[i + 1] - _normAges[i]);
-        break;
-      }
-    }
-  }
+  final gap = vo2max - _referenceMean(ageYears.toDouble(), norm);
+  final yearsPerMl =
+      -math.log(fitnessRiskRatioPerMet) / fitnessGompertzSlope / _mlPerMet;
+  final raw = ageYears - gap * yearsPerMl;
+  final age = math.max(fitnessAgeFloor, raw);
   return Metric<FitnessAge>(
-    value: FitnessAge(ageYears: age, clamped: clamped),
+    value: FitnessAge(ageYears: age, clamped: raw < fitnessAgeFloor),
     confidence: math.min(vo2maxConfidence, vo2maxStandingConfidence),
     tier: Tier.estimate,
     inputs_used: inputs,
-    note: 'age whose healthy-population mean VO2max equals this one '
-        '(HUNT 3, Loe 2013); fitness only, not biological age',
+    note: 'your age shifted by how far your VO2max sits from the average for '
+        'your age and sex, at the all-cause mortality rate per MET '
+        '(Kodama 2009, Levine 2018, HUNT 3); fitness only, not biological age',
   );
 }
