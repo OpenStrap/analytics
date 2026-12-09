@@ -40,6 +40,7 @@ export 'src/onehz/clinical/irregular_diagnostics.dart'
     hide diagnosticArtifactFraction;
 export 'src/onehz/clinical/cardiac_coherence.dart';
 export 'src/onehz/clinical/vo2max.dart';
+export 'src/onehz/clinical/vo2max_standing.dart';
 
 // Metric families (each a self-contained barrel over the foundations + clinical).
 export 'src/onehz/sleep/sleep.dart';
