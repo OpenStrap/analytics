@@ -47,13 +47,25 @@ void main() {
       expect(graded.value, greaterThan(flat.value!));
     });
 
-    test('walking bout uses the walking equation and still resolves', () {
+    test('a walking or hiking bout abstains', () {
       final m = vo2maxSubmaxEstimate(
-        speedMps: 1.4, // ~5 km/h, below the run threshold
+        speedMps: 1.4, // ~5 km/h, below the running range
         avgHrBpm: 120,
         boutDurationSec: 600,
         restingHrBpm: 58,
         hrMaxBpm: 180,
+      );
+      expect(m.present, isFalse);
+      expect(m.note, contains('below running pace'));
+    });
+
+    test('the start of the running range resolves', () {
+      final m = vo2maxSubmaxEstimate(
+        speedMps: vo2maxRunThresholdMps,
+        avgHrBpm: 150,
+        boutDurationSec: 600,
+        restingHrBpm: 58,
+        hrMaxBpm: 190,
       );
       expect(m.present, isTrue);
     });
@@ -84,7 +96,7 @@ void main() {
 
     test('too-easy effort (low %HRR) abstains', () {
       final m = vo2maxSubmaxEstimate(
-        speedMps: 1.2,
+        speedMps: 2.78,
         avgHrBpm: 70,
         boutDurationSec: 600,
         restingHrBpm: 55,

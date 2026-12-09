@@ -8,11 +8,15 @@
 // bout (speed + heart rate together), not just two resting-state numbers.
 //
 // METHOD:
-//  1. ACSM metabolic equations (ACSM's Guidelines for Exercise Testing and
-//     Prescription) convert steady-state speed to submaximal VO2
-//     (ml/kg/min) — walking below ~2.0 m/s, running at/above it:
-//       walking: VO2 = 0.1*speed(m/min) + 1.8*speed(m/min)*grade + 3.5
+//  1. ACSM running equation (ACSM's Guidelines for Exercise Testing and
+//     Prescription) converts steady-state speed to submaximal VO2 (ml/kg/min):
 //       running: VO2 = 0.2*speed(m/min) + 0.9*speed(m/min)*grade + 3.5
+//     RUNNING PACE ONLY. ACSM's running range starts at 134 m/min (2.23 m/s,
+//     8 km/h). Below it the bout is a walk or a hike: its heart rate sits on
+//     cardiac drift and terrain, not pace, and extrapolating a low-speed bout
+//     to maximum gave 14 ml/kg/min for a 19-year-old with a resting HR of 49
+//     (a 139-minute session) next to 57 from his 37-minute run. Such a bout
+//     abstains.
 //  2. Swain & Leutholtz (Med Sci Sports Exerc, 1997): %heart-rate-reserve is
 //     equivalent to %VO2-reserve (NOT %VO2max) — the relationship this
 //     estimate actually leans on. %HRR = (HRsubmax-HRrest)/(HRmax-HRrest).
@@ -37,8 +41,9 @@ const int vo2maxMinBoutSec = 300;
 const double vo2maxMinHrr = 0.40;
 const double vo2maxMaxHrr = 0.90;
 
-/// Speed threshold (m/s) separating the ACSM walking vs. running equations.
-const double vo2maxRunThresholdMps = 2.0;
+/// Slowest speed (m/s) the estimate accepts: the start of ACSM's running range,
+/// 134 m/min. Slower bouts abstain.
+const double vo2maxRunThresholdMps = 134.0 / 60.0;
 
 /// Submaximal VO2max estimate from one steady-state outdoor bout.
 ///
@@ -74,6 +79,15 @@ Metric<double> vo2maxSubmaxEstimate({
       note: 'no steady-state pace for this bout',
     );
   }
+  if (speedMps < vo2maxRunThresholdMps) {
+    return Metric<double>.absent(
+      tier: Tier.estimate,
+      inputs_used: inputs,
+      note: 'below running pace (${(speedMps * 3.6).toStringAsFixed(1)} km/h, '
+          'need ${(vo2maxRunThresholdMps * 3.6).toStringAsFixed(1)}): a walk '
+          'or hike is not a valid bout for a heart-rate extrapolation',
+    );
+  }
   final hrReserve = hrMaxBpm - restingHrBpm;
   // NaN fails every comparison, so `< 20` alone lets a NaN reserve through.
   if (!hrReserve.isFinite || hrReserve < 20) {
@@ -98,9 +112,7 @@ Metric<double> vo2maxSubmaxEstimate({
 
   final speedMMin = speedMps * 60.0;
   final grade = (gradePercent ?? 0.0) / 100.0;
-  final vo2Submax = speedMps >= vo2maxRunThresholdMps
-      ? 0.2 * speedMMin + 0.9 * speedMMin * grade + 3.5
-      : 0.1 * speedMMin + 1.8 * speedMMin * grade + 3.5;
+  final vo2Submax = 0.2 * speedMMin + 0.9 * speedMMin * grade + 3.5;
 
   final vo2max = 3.5 + (vo2Submax - 3.5) / hrr;
   if (!vo2max.isFinite || vo2max <= 3.5 || vo2max > 95) {
