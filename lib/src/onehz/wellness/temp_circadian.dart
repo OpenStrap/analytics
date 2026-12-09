@@ -108,6 +108,19 @@ const Map<String, _TempCal> _tempCal = {
   // keeps 78.7 %. The band is ~6× the 6.47-count between-night SD and ~1.4× the
   // 29.3-count corpus-wide circadian range, so ordinary rhythm survives it.
   'gen4': _TempCal('adc_counts', 0.10, 40.0),
+  // gen4 since edge algo 146 (OpenStrap/edge#1057): skin temperature is the
+  // v24 u16@72 candidate (protocol parseV24Status), a different channel from
+  // the u16@68 the 40 counts above were measured on, so it gets its own band.
+  // 20 counts, measured on 5 real WHOOP 4.0 nights (one strap, one wearer,
+  // fw 41.17.6.0): the four clean nights keep 100.0 % of their sleep-window
+  // samples above (night median - 20); their lowest 1 % sits 11-17 counts
+  // below the median. The night with a 115-minute off-body segment (~58 counts
+  // below) keeps 67.9 %, so it refuses under the 0.80 floor. 15 counts would
+  // keep 99.9-100.0 %; 60 would let that segment through as skin. After a
+  // don the strap starts 264-313 and stays within 20 counts of its 2-3 h
+  // plateau after at most 6.5 minutes (10 counts: 18 min; 3 counts: 30 min).
+  // RELATIVE: no thermometer check yet, the 0.1 degC scale is not claimed.
+  'gen4_u16_72': _TempCal('adc_counts', 0.10, 20.0),
   // gen5 has NO measured band. The exports carry 106 (W5) and 933 (MG) non-zero
   // skin-temp rows in total — not one night clears the 60-sample floor — so
   // there is nothing to calibrate against. Scaling gen4's 40 counts by a
