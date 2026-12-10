@@ -888,29 +888,72 @@ void main() {
           closeTo(553.0, 5.0));
     });
 
-    test('#43: the day and the bout bill the same minute the same way', () {
-      // They used to disagree by 8–35 bpm: the day gated at 0.65·HRmax, the
-      // bout at rest + 0.30·HRR. Same stream, same minute, two answers.
+    test('the day (exercise minutes) and the bout both cross the gate smoothly',
+        () {
+      // #43 made the day and the bout agree on WHERE the gate is. Inside a
+      // workout neither may step there any more: 107 and 109 bpm used to differ
+      // by 7x (1.2 vs 8 kcal/min), so a bout's total depended on how many
+      // seconds fell on either side of one bpm value.
       const profile =
           WorkoutUserProfile(weightKg: 72, heightCm: 178, age: 34, sex: 'male');
       const hrmax = 184.2, rhr = 55.0;
       final gate = Calories.activeGateHr(hrmax, rhr)!;
       expect(gate, closeTo(106.68, 0.01));
-
-      final restingKcalPerMin =
-          Calories.restingKcalPerS(Calories.male, 72, 178, 34) * 60;
       final ts = List<int>.generate(60, (i) => i);
 
-      for (final (hr, active) in [(gate - 1, false), (gate + 1, true)]) {
-        final day = Calories.dailyEnergy(List<double>.filled(60, hr),
-            profile: profile, hrmax: hrmax, restingHr: rhr)!;
-        final bout = Calories.estimateBoutCalories(
-            ts, List<double>.filled(60, hr),
-            profile: profile, hrmax: hrmax, restingHr: rhr);
-        expect(day.active > 0, active, reason: 'day at $hr bpm');
-        expect(bout.kcal > restingKcalPerMin + 1e-9, active,
-            reason: 'bout at $hr bpm');
-      }
+      double day(double hr) => Calories.dailyEnergy(List<double>.filled(60, hr),
+              profile: profile,
+              hrmax: hrmax,
+              restingHr: rhr,
+              exerciseMinutes: List<bool>.filled(60, true))!
+          .active;
+      double bout(double hr) => Calories.estimateBoutCalories(
+              ts, List<double>.filled(60, hr),
+              profile: profile, hrmax: hrmax, restingHr: rhr)
+          .kcal;
+
+      // Continuous: 2 bpm apart is a couple of percent, not a multiple.
+      expect(day(gate + 1) / day(gate - 1), lessThan(1.1));
+      expect(bout(gate + 1) / bout(gate - 1), lessThan(1.1));
+      // And exercise below the gate bills something above resting.
+      expect(day(90), greaterThan(0));
+      expect(bout(90), greaterThan(bout(rhr)));
+      // At resting HR a bout bills the resting rate only.
+      expect(bout(rhr),
+          closeTo(Calories.restingKcalPerS(Calories.male, 72, 178, 34) * 60, 1e-6));
+    });
+
+    test('a minute outside a workout never bills from heart rate', () {
+      const profile =
+          WorkoutUserProfile(weightKg: 72, heightCm: 178, age: 34, sex: 'male');
+      final hr = List<double>.filled(60, 130);
+      final e = Calories.dailyEnergy(hr,
+          profile: profile,
+          hrmax: 184.2,
+          restingHr: 55,
+          exerciseMinutes: List<bool>.filled(60, false))!;
+      expect(e.active, 0.0, reason: 'seated-style HR is not exertion');
+      // The same minutes with measured steps are priced from the steps.
+      final w = Calories.dailyEnergy(hr,
+          profile: profile,
+          hrmax: 184.2,
+          restingHr: 55,
+          cadenceSpmPerMin: List<double?>.filled(60, 80),
+          exerciseMinutes: List<bool>.filled(60, false))!;
+      expect(w.active, greaterThan(0));
+      expect(w.walking, w.active);
+    });
+
+    test('light walking is priced per step and meets the cadence table', () {
+      // ACSM: 0.5 kcal per kg per km. 72 kg at 100 spm with a 0.415 x height
+      // stride is within a few percent of the table's 2 net METs.
+      final basal = Calories.mifflinBmrKcalDay(72, 178, 34, 'male') / 1440;
+      final w = Calories.walkingKcalPerMin(100, 72, 178, basal)!;
+      expect(w, closeTo(2 * basal, 0.25 * basal));
+      expect(Calories.walkingKcalPerMin(0, 72, 178, basal), isNull);
+      // Never above the cadence table's own floor value.
+      expect(Calories.walkingKcalPerMin(99, 72, 220, basal)!,
+          lessThanOrEqualTo(2 * basal));
     });
 
     test('#43: the gate scales with the individual, not just with age', () {

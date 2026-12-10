@@ -208,6 +208,47 @@ class Calories {
     }
   }
 
+  /// Energy rate (kcal/s) for one second INSIDE a workout bout.
+  ///
+  /// At or above [gate] it is the Keytel active rate. Below the gate it is a
+  /// straight line from the resting rate at [restingHr] up to the Keytel rate
+  /// at the gate, so the rate is continuous there. It used to switch from the
+  /// resting rate to the full Keytel rate at the gate, a roughly 7x step for a
+  /// 2 bpm difference, which made a bout's total depend on how many seconds
+  /// happened to fall on either side of one bpm value. At or below
+  /// [restingHr] it is the resting rate.
+  ///
+  /// The caller is the one that decided this second belongs to a workout; this
+  /// function does not judge whether heart rate is exertion.
+  static double boutKcalPerS(
+    CalorieCoeffs c,
+    double bpm,
+    double hrmax,
+    double weightKg,
+    double age, {
+    required double restingRate,
+    required double restingHr,
+    required double gate,
+    double? personalSlopePerKg,
+  }) {
+    // The wearer's own line (see [HrEnergyFit]): resting rate plus net energy
+    // that grows with heart rate above resting. Replaces the population line.
+    if (personalSlopePerKg != null &&
+        personalSlopePerKg.isFinite &&
+        personalSlopePerKg > 0) {
+      final top = bpm > hrmax ? hrmax : bpm;
+      if (top <= restingHr) return restingRate;
+      return restingRate +
+          personalSlopePerKg * weightKg * (top - restingHr) / 60.0;
+    }
+    if (bpm >= gate) return activeKcalPerS(c, bpm, hrmax, weightKg, age);
+    if (bpm <= restingHr || gate <= restingHr) return restingRate;
+    final atGate = activeKcalPerS(c, gate, hrmax, weightKg, age);
+    if (atGate <= restingRate) return restingRate;
+    return restingRate +
+        (atGate - restingRate) * (bpm - restingHr) / (gate - restingHr);
+  }
+
   /// Resting BMR rate (kcal/s) — revised Harris–Benedict ÷ 86 400.
   static double restingKcalPerS(
       CalorieCoeffs c, double weightKg, double heightCm, double age) {
@@ -333,11 +374,18 @@ class Calories {
     required double restingHr,
     int dayMinutes = 1440,
     List<double?>? cadenceSpmPerMin,
+    List<bool>? exerciseMinutes,
+    double? personalSlopePerKg,
   }) {
     if (cadenceSpmPerMin != null &&
         cadenceSpmPerMin.length != hrPerMin.length) {
       throw ArgumentError(
           'cadenceSpmPerMin (${cadenceSpmPerMin.length}) must align with '
+          'hrPerMin (${hrPerMin.length}): one entry per wake minute');
+    }
+    if (exerciseMinutes != null && exerciseMinutes.length != hrPerMin.length) {
+      throw ArgumentError(
+          'exerciseMinutes (${exerciseMinutes.length}) must align with '
           'hrPerMin (${hrPerMin.length}): one entry per wake minute');
     }
     // The prep and the per-minute billing are SHARED with [minuteEnergy]
@@ -348,14 +396,16 @@ class Calories {
     // object arrives there is no way left to tell "the caller passed 70kg" from
     // "nobody set a weight". Making those three nullable at the source is the
     // real fix and a bigger change.)
-    final ctx = _energyCtx(profile, hrmax, restingHr);
+    final ctx = _energyCtx(profile, hrmax, restingHr,
+        personalSlopePerKg: personalSlopePerKg);
     if (ctx == null) return null;
     final basalPerMin = ctx.basalPerMin;
 
     var active = 0.0;
     var walking = 0.0;
     for (var i = 0; i < hrPerMin.length; i++) {
-      final b = _bill(ctx, hrPerMin[i], cadenceSpmPerMin?[i]);
+      final b = _bill(ctx, hrPerMin[i], cadenceSpmPerMin?[i],
+          exercise: exerciseMinutes?[i]);
       // Adding the +0.0 of a minute that billed nothing is exact, so this is
       // the same sum, in the same order, as skipping those minutes.
       active += b.active;
@@ -394,8 +444,11 @@ class Calories {
     double hrmax,
     double flexHr,
     double basalPerMin,
+    double restingHr,
+    double heightCm,
+    double? personalSlope,
   })? _energyCtx(WorkoutUserProfile profile, double hrmax, double restingHr,
-      {double? basalKcalPerMin}) {
+      {double? basalKcalPerMin, double? personalSlopePerKg}) {
     final weightKg = profile.weightKg > 0 ? profile.weightKg : 70.0;
     final heightCm = profile.heightCm > 0 ? profile.heightCm : 170.0;
     final age = profile.age > 0 ? profile.age : 30.0;
@@ -416,7 +469,66 @@ class Calories {
       flexHr: flexHr,
       basalPerMin: basalKcalPerMin ??
           mifflinBmrKcalDay(weightKg, heightCm, age, profile.sex) / 1440.0,
+      restingHr: restingHr,
+      heightCm: heightCm,
+      personalSlope: (personalSlopePerKg != null &&
+              personalSlopePerKg.isFinite &&
+              personalSlopePerKg > 0)
+          ? personalSlopePerKg * weightKg
+          : null,
     );
+  }
+
+  /// Stride length for a walking step, as a fraction of height. The common
+  /// leg-length approximation (about 0.415); an ESTIMATE, it moves light-walking
+  /// energy in proportion and nothing else.
+  static const double strideHeightFraction = 0.415;
+
+  /// Net energy (kcal/min, above basal) of walking at [cadenceSpm] steps/min.
+  ///
+  /// ACSM level-walking equation: the oxygen cost above rest is 0.1 ml/kg per
+  /// metre, and 1 litre of O2 is about 5 kcal, i.e. 0.5 kcal per kg per km.
+  /// Speed is cadence x stride. The equation is the ACSM one for ordinary
+  /// walking speeds; faster walking is priced by [metFromCadenceSpm] instead,
+  /// and the two meet at 100 steps/min (about 2.07 net METs from this, 2.0
+  /// from the cadence table). Null for a non-finite or non-positive cadence.
+  static double? walkingKcalPerMin(
+      double cadenceSpm, double weightKg, double heightCm, double basalPerMin) {
+    if (!cadenceSpm.isFinite || cadenceSpm <= 0 || weightKg <= 0) return null;
+    final strideKm = strideHeightFraction * heightCm / 100000.0;
+    final kcal = 0.5 * weightKg * cadenceSpm * strideKm;
+    // Never above the cadence table's own floor value, so the two prices meet
+    // instead of overlapping when the stride estimate runs long.
+    final cap = 2.0 * basalPerMin;
+    return kcal > cap ? cap : kcal;
+  }
+
+  /// Surplus (kcal/min above basal) for an EXERCISE minute whose HR sits below
+  /// the gate: a straight line from zero at resting HR to the Keytel surplus at
+  /// the gate. Continuous at the gate by construction, so 107 and 109 bpm no
+  /// longer differ by 7x. At or below resting HR it is zero.
+  static double _exerciseSurplusPerMin(
+    ({
+      CalorieCoeffs coeffs,
+      double weightKg,
+      double age,
+      double hrmax,
+      double flexHr,
+      double basalPerMin,
+      double restingHr,
+      double heightCm,
+      double? personalSlope,
+    }) ctx,
+    double hr,
+  ) {
+    if (hr <= ctx.restingHr) return 0.0;
+    final atGate = activeKcalPerS(
+                ctx.coeffs, ctx.flexHr, ctx.hrmax, ctx.weightKg, ctx.age) *
+            60.0 -
+        ctx.basalPerMin;
+    if (atGate <= 0) return 0.0;
+    final f = (hr - ctx.restingHr) / (ctx.flexHr - ctx.restingHr);
+    return atGate * (f > 1.0 ? 1.0 : f);
   }
 
   /// One minute's bill. `source` is null when the minute has nothing measured
@@ -431,13 +543,47 @@ class Calories {
       double hrmax,
       double flexHr,
       double basalPerMin,
+      double restingHr,
+      double heightCm,
+      double? personalSlope,
     }) ctx,
     double hr,
-    double? cadenceSpm,
-  ) {
+    double? cadenceSpm, {
+    bool? exercise,
+  }) {
+    // `exercise` null is the legacy rule (every minute is judged by the HR
+    // gate alone). When the caller says which minutes belong to a workout:
+    //   * a NON-exercise minute never bills from HR (HR that is high for a
+    //     reason other than exertion is not energy), only from measured steps;
+    //   * an EXERCISE minute bills from HR on a line that is continuous at the
+    //     gate (see [_exerciseSurplusPerMin]), not a 7x step.
+    final hrBills = exercise != false && hr.isFinite && hr > 0;
+    // The wearer's own line, learned from their GPS walks and runs
+    // ([HrEnergyFit]): net kcal/min above resting grows with HR above resting.
+    // It replaces the population line for exercise minutes.
+    if (exercise == true && hrBills && ctx.personalSlope != null) {
+      final top = hr > ctx.hrmax ? ctx.hrmax : hr;
+      final surplus = ctx.personalSlope! * (top - ctx.restingHr);
+      if (surplus > 0) {
+        return (source: MinuteEnergySource.hr, active: surplus, walking: 0.0);
+      }
+    }
+    if (exercise == true &&
+        hrBills &&
+        ctx.personalSlope == null &&
+        hr < ctx.flexHr) {
+      final surplus = _exerciseSurplusPerMin(ctx, hr);
+      if (surplus > 0) {
+        return (
+          source: MinuteEnergySource.hr,
+          active: surplus,
+          walking: 0.0,
+        );
+      }
+    }
     // `hr < flexHr` is false for NaN, so an unfiltered non-finite minute
     // would bill active and carry its NaN into the day total.
-    if (hr.isFinite && hr >= ctx.flexHr) {
+    if (hrBills && hr >= ctx.flexHr) {
       final activePerMin = activeKcalPerS(
               ctx.coeffs, hr, ctx.hrmax, ctx.weightKg, ctx.age) *
           60.0;
@@ -458,6 +604,16 @@ class Calories {
         active: 0.0,
         walking: (met - 1.0) * ctx.basalPerMin,
       );
+    }
+    // Light walking (below the CADENCE-Adults floor) is priced per step, but
+    // only when the caller is classifying minutes: legacy callers keep the old
+    // rule exactly.
+    if (exercise != null && cadenceSpm != null && cadenceSpm > 0) {
+      final w = walkingKcalPerMin(
+          cadenceSpm, ctx.weightKg, ctx.heightCm, ctx.basalPerMin);
+      if (w != null) {
+        return (source: MinuteEnergySource.cadence, active: 0.0, walking: w);
+      }
     }
     return (
       source: (hr.isFinite && hr > 0) ? MinuteEnergySource.rest : null,
@@ -677,6 +833,7 @@ class Calories {
     double? hrmax,
     double? restingHr,
     double mergeGapCapS = defaultMergeGapCapS,
+    double? personalSlopePerKg,
   }) {
     final weightKg = profile.weightKg > 0 ? profile.weightKg : 70.0;
     final heightCm = profile.heightCm > 0 ? profile.heightCm : 170.0;
@@ -719,11 +876,15 @@ class Calories {
       } else {
         dur = 1.0; // last sample carries one representative second
       }
-      if (b < activeThreshold) {
-        totalKcal += restingRate * dur;
-      } else {
-        totalKcal += activeKcalPerS(coeffs, b, effHRmax, weightKg, age) * dur;
-      }
+      totalKcal += boutKcalPerS(coeffs, b, effHRmax, weightKg, age,
+              restingRate: restingRate,
+              restingHr: effResting,
+              gate: activeThreshold,
+              // Only against real anchors: with the 220/60 stand-ins the line
+              // would be anchored at somebody else's resting HR.
+              personalSlopePerKg:
+                  usedDefaultAnchors ? null : personalSlopePerKg) *
+          dur;
     }
     return (
       kcal: totalKcal,
