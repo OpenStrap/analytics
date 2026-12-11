@@ -22,14 +22,18 @@
 //     at HR 75 but only ~25 br/min at HR 50. [rsaRespRate] computes that
 //     ceiling from the MEDIAN beat interval (whole input and per sub-window —
 //     never from a time span, which a sensor gap stretches), caps it at
-//     [respHiHz], and withholds the whole window when that ceiling falls below
-//     the classic HF band (the alias would be
-//     indistinguishable from a genuine slower rate). A rate the window cannot
+//     [respHiHz]. Below 60 bpm a true rate above that Nyquist folds back to
+//     its mirror image, so a peak is reported only where its mirror lies above
+//     [respHiHz] ([rsaUnambiguousHz]), or where the night's heart-rate drift
+//     shows the peak does not follow heart rate as a fold would
+//     ([rsaHrTrackingTest]); otherwise it could be a faster breather folded
+//     down and is withheld. A rate the window cannot
 //     resolve is ABSENT, never a spurious in-band peak dressed up as a normal
 //     number.
 //   * Neither estimator can see a TRUE rate above [respHiHz] (30 br/min). Such
-//     a window yields a low peak near the ceiling, not an absence — sustained
-//     adult tachypnea is outside what this module claims to measure.
+//     a window yields a low peak near the ceiling — or, below 60 bpm, a fold
+//     inside the band — not an absence: sustained adult tachypnea is outside
+//     what this module claims to measure.
 //   * RSA is HIGH tier (continuous 24/7, the structural edge); RIIV is MED
 //     (1 Hz green is a coarse intensity proxy, not the 419 Hz waveform).
 //   * Absent / insufficient input => null + confidence 0, never a guess.
@@ -73,6 +77,156 @@ double rsaCeilingHz(double beatIntervalSec) {
   final nyq = 0.5 / beatIntervalSec;
   return nyq < respHiHz ? nyq : respHiHz;
 }
+
+/// The highest peak an RSA window can report WITHOUT alias ambiguity (Hz).
+///
+/// A tachogram sampled once per beat folds a true rate `f` above its Nyquist
+/// `fN = 0.5 / NN` back down to `2·fN − f`. Read the other way, a peak at `f`
+/// is the true rate only if its mirror `2·fN − f = 1/NN − f` is a rate nobody
+/// could be breathing at, i.e. above [respHiHz] — the fastest rate this module
+/// claims to see. So a peak is unambiguous up to `1/NN − respHiHz`, capped at
+/// [rsaCeilingHz].
+///
+/// At HR ≥ 60 (NN ≤ 1 s) that is the whole search band. At 45 bpm (NN 1.33 s)
+/// it is 0.25 Hz = 15 br/min: a sleeper breathing 13 has a mirror at 32 and is
+/// reported, one at 18 has a mirror at 27 and is withheld. The gate it
+/// replaced withheld the WHOLE night whenever the Nyquist fell below 24 br/min
+/// — every sleeper under ~48 bpm, however slowly they breathed.
+///
+/// BASIS. Internal rule built from published components — no paper proposes
+/// this exact gate, and it never produces a value, it only withholds one:
+///   * the tachogram's Nyquist is half the mean beat rate (DeBoer, Karemaker &
+///     Strackee 1984, IEEE Trans Biomed Eng 31:384–387);
+///   * breathing faster than half the heart rate aliases in the RR spectrum
+///     (Gersten, Gersten, Ronen & Cassuto 1999, arXiv:physics/9911017 —
+///     a preprint);
+///   * sampling at rate fs folds a component at f to fs − f (Shannon 1949,
+///     Proc IRE 37:10–21); here fs is the beat rate, so the fold of f is
+///     1/NN − f;
+///   * [respHiHz] (30 br/min) is this module's existing claim ceiling, not a
+///     new constant.
+/// Measured on a synthetic sweep (HR 36–75 bpm × true 8–30 br/min, rate
+/// wandering ±1 br/min, RSA amplitude falling with rate per Hirsch & Bishop
+/// 1981): the old gate published 18 aliases of true 26–28 br/min at
+/// confidence up to 0.90 and nothing at HR ≤ 46; this rule publishes no
+/// value off by > 2 br/min for any true rate ≤ 28 and resolves 12–20 br/min
+/// sleepers from HR 42 up. A true rate at/above [respHiHz] can still fold in,
+/// as it always could — that is the ceiling stated in the file header.
+///
+/// A peak past this limit is not discarded outright: [rsaHrTrackingTest] keeps
+/// it when the night's own heart-rate drift shows it is not a fold.
+double rsaUnambiguousHz(double beatIntervalSec) {
+  final ceiling = rsaCeilingHz(beatIntervalSec);
+  if (!beatIntervalSec.isFinite || beatIntervalSec <= 0) return ceiling;
+  final u = 1 / beatIntervalSec - respHiHz;
+  return u < ceiling ? u : ceiling;
+}
+
+/// Slope of a night's per-sub-window respiratory peaks on their heart rates
+/// (br/min per bpm), with its standard error. Null under 10 windows or when
+/// heart rate does not vary at all.
+///
+/// BASIS. Internal rule. The fold location is the one [rsaUnambiguousHz]
+/// cites (DeBoer et al. 1984; Shannon 1949); the slope is ordinary least
+/// squares with its textbook standard error; the √2 overlap inflation is an
+/// approximation (Welch 1967 sub-windows overlap 50 %), not a derived
+/// variance. Measured on a heart-rate-drift sweep and a held-out sweep with a
+/// different night model (896 nights): no published value off by > 2 br/min
+/// for a true rate under 29.5, and normal 12–20 br/min coverage up from
+/// 118/196 and 58/210 (alias limit alone) to 153/196 and 94/210. On 37 real
+/// nights at a sleeping HR of ~41–51 it raised coverage from 7 to 18, all
+/// 12.8–15.0 br/min.
+///
+/// WHY. An alias sits at `HR − f_true` ([rsaUnambiguousHz]): as heart rate
+/// drifts through the night it moves ONE br/min per bpm. A genuine breathing
+/// peak does not follow heart rate. So the two readings of a peak past the
+/// alias limit predict slopes of 1 and 0, and the slope over the night's own
+/// sub-windows tells them apart — provided heart rate moved enough to measure
+/// it, which the standard error carries. Ordinary least squares; the error is
+/// inflated by √2 because adjacent Welch sub-windows overlap by half and
+/// share their beats.
+///
+/// [resolutionBrpm] floors the residual scatter: a periodogram cannot place a
+/// peak closer than its resolution, one cycle per window (1/T; Press et al.,
+/// Numerical Recipes §13.8), 0.2 br/min for a 300 s sub-window. Without the
+/// floor a clean night with a FLAT heart rate — where an alias would not move
+/// either — had near-zero residuals, so a vanishing lever arm still gave a
+/// small error and a constant-HR alias passed as breathing.
+({double slope, double se})? rsaHrTrackingSlope(
+    List<double> hrBpm, List<double> brpm,
+    {double resolutionBrpm = 60 / rsaSegmentSec}) {
+  final n = hrBpm.length;
+  if (n != brpm.length || n < 10) return null;
+  final mx = hrBpm.reduce((a, b) => a + b) / n;
+  final my = brpm.reduce((a, b) => a + b) / n;
+  var sxx = 0.0, sxy = 0.0;
+  for (var i = 0; i < n; i++) {
+    sxx += (hrBpm[i] - mx) * (hrBpm[i] - mx);
+    sxy += (hrBpm[i] - mx) * (brpm[i] - my);
+  }
+  if (sxx <= 0) return null;
+  final slope = sxy / sxx;
+  var ssr = 0.0;
+  for (var i = 0; i < n; i++) {
+    final r = brpm[i] - my - slope * (hrBpm[i] - mx);
+    ssr += r * r;
+  }
+  final resid2 = math.max(ssr / (n - 2), resolutionBrpm * resolutionBrpm);
+  final se = math.sqrt(resid2 / sxx) * math.sqrt2;
+  return (slope: slope, se: se);
+}
+
+/// Past-limit peaks are kept as genuine only when the slope is, with two
+/// standard errors to spare, nearer the genuine prediction (0) than the alias
+/// one (1): `slope + 2·se < 0.5`. The midpoint of the two predictions, not a
+/// fitted constant.
+const double rsaAliasSlopeCut = 0.5;
+
+/// The heart-rate tracking test for a night's peaks: passes when past-limit
+/// peaks can be kept as the breathing rate.
+///
+/// Two fits must pass, the pooled one and the one over the sub-windows at or
+/// below the night's median heart rate. The second is where aliasing starts:
+/// the beat Nyquist is lowest there, so a true rate just above it folds in the
+/// slow-heart windows (tracking heart rate, slope 1) while the fast-heart ones
+/// resolve it directly (slope 0). Pooled, that mixture reads ~0.4 — measured:
+/// a true 22 br/min at HR 37–49 pooled to 0.41 ± 0.03 and published 19.5. The
+/// slow-heart half alone shows the fold.
+({double slope, double se, bool pass})? rsaHrTrackingTest(
+    List<double> hrBpm, List<double> brpm,
+    {double resolutionBrpm = 60 / rsaSegmentSec}) {
+  final all = rsaHrTrackingSlope(hrBpm, brpm, resolutionBrpm: resolutionBrpm);
+  if (all == null) return null;
+  final sortedHr = [...hrBpm]..sort();
+  final midHr = sortedHr[(sortedHr.length - 1) ~/ 2];
+  final loHr = <double>[], loBr = <double>[];
+  for (var i = 0; i < hrBpm.length; i++) {
+    if (hrBpm[i] <= midHr) {
+      loHr.add(hrBpm[i]);
+      loBr.add(brpm[i]);
+    }
+  }
+  final low = rsaHrTrackingSlope(loHr, loBr, resolutionBrpm: resolutionBrpm);
+  bool ok(({double slope, double se})? f) =>
+      f != null && f.slope + 2 * f.se < rsaAliasSlopeCut;
+  return (slope: all.slope, se: all.se, pass: ok(all) && ok(low));
+}
+
+String _trackingNote(({double slope, double se, bool pass})? t) => t == null
+    ? ' (too few sub-windows, or too little heart-rate change, to test '
+        'whether the peak follows heart rate as an alias would)'
+    : ' (the peak moved ${t.slope.toStringAsFixed(2)} ± '
+        '${t.se.toStringAsFixed(2)} br/min per bpm of heart rate; an alias '
+        'moves 1, breathing 0, and this — or the slow-heart half of the '
+        'night alone — could not rule out the alias)';
+
+String _withheldForHeartRate(double beatSec, double okHz) =>
+    'sleeping heart rate ${(60 / beatSec).toStringAsFixed(1)} bpm (median '
+    'beat interval ${beatSec.toStringAsFixed(2)} s) can tell breathing from '
+    'a faster rate folded onto it (an alias) only below '
+    '${(okHz * 60).toStringAsFixed(1)} br/min, under the '
+    '${(rsaLoHz * 60).toStringAsFixed(0)} br/min floor of the band; rate '
+    'withheld';
 
 /// One respiratory-rate estimate (breaths/min) plus its provenance.
 class RespEstimate {
@@ -227,20 +381,18 @@ Metric<RespEstimate> rsaRespRate(
   // tachogram's Nyquist (0.5/NN; DeBoer et al. 1984) depends on.
   final beatSec = median(nnMs)! / 1000.0;
   final hiHz = rsaCeilingHz(beatSec);
-  // The ceiling must at least cover the classic HF band. Below that, a rate
-  // inside the band the literature defines would fold back down into the band
-  // as an alias and be indistinguishable from a genuine slower one — measured:
-  // 26 br/min at NN 1400 ms folds to 16.9 br/min with a full-height peak. No
-  // spectral test can separate the two, so the honest answer is nothing at all.
-  if (hiHz < rsaHiHz) {
+  // Below 60 bpm a true rate above the Nyquist folds back INTO the band —
+  // measured: 26 br/min at NN 1400 ms folds to 16.9 br/min with a full-height
+  // peak. No spectral test can separate the two, so a peak is kept only where
+  // its mirror is not a breathing rate ([rsaUnambiguousHz]); each sub-window
+  // applies that to its own peak. Only when nothing in the band is
+  // unambiguous (HR under ~39) is the whole window withheld up front.
+  final okHz = rsaUnambiguousHz(beatSec);
+  if (okHz <= rsaLoHz) {
     return Metric<RespEstimate>.absent(
       tier: Tier.high,
       inputs_used: inputs,
-      note: 'sleeping heart rate ${round6(60 / beatSec)} bpm (median beat '
-          'interval ${round6(beatSec)} s) can resolve breathing from beat '
-          'timing only up to ${round6(hiHz * 60)} br/min, below the top of the '
-          'normal 9–24 br/min band, so any peak could be an alias; rate '
-          'withheld',
+      note: _withheldForHeartRate(beatSec, okHz),
     );
   }
 
@@ -270,18 +422,26 @@ Metric<RespEstimate> rsaRespRate(
       tolBrpm: tolBrpm,
       minConsensus: minConsensus,
       segSec: segSec,
-      hiHz: hiHz);
+      hiHz: hiHz,
+      okHz: okHz,
+      beatSec: beatSec);
 }
 
 class _RsaSegmentResult {
-  // 0 = usable peak, 1 = ceiling, 2 = below HF band, 3 = thin, 5 = floor, 4 = gappy
-  // (kept beats cover < 80 % of the sub-window).
+  // 0 = usable peak, 1 = ceiling, 2 = nothing unambiguous (beat rate too low),
+  // 3 = thin, 5 = floor, 4 = gappy (kept beats cover < 80 % of the
+  // sub-window), 6 = ambiguous (peak above [rsaUnambiguousHz]: could be an
+  // alias of a faster rate).
   final int kind;
-  final double? brpm, peakHz, power;
-  // kind 1 only: the sub-window's own ceiling, br/min.
+  // kinds 0 and 6: the peak, its power and the sub-window's heart rate (bpm,
+  // from its median beat interval) — kind 6 keeps them for the heart-rate
+  // tracking test ([rsaHrTrackingSlope]).
+  final double? brpm, peakHz, power, hrBpm;
+  // kind 1: the sub-window's own ceiling; kind 6: its unambiguous limit.
+  // br/min.
   final double? ceilingBrpm;
   const _RsaSegmentResult(this.kind,
-      [this.brpm, this.peakHz, this.power, this.ceilingBrpm]);
+      [this.brpm, this.peakHz, this.power, this.ceilingBrpm, this.hrBpm]);
 
   Map<String, dynamic> toJson() => {
         'kind': kind,
@@ -289,6 +449,7 @@ class _RsaSegmentResult {
         'peakHz': peakHz == null ? null : encodeDouble(peakHz!),
         'power': power == null ? null : encodeDouble(power!),
         'ceiling': ceilingBrpm == null ? null : encodeDouble(ceilingBrpm!),
+        'hr': hrBpm == null ? null : encodeDouble(hrBpm!),
       };
 }
 
@@ -312,8 +473,10 @@ _RsaSegmentResult _rsaSegment(
   final segSpan = segT.last - segT.first; // still sets the grid resolution
   // Per sub-window Nyquist from its median beat interval, gap-free, like the
   // whole-input check.
-  final segHi = rsaCeilingHz(median(segNn)! / 1000.0);
-  if (segHi < rsaHiHz) return const _RsaSegmentResult(2);
+  final segBeat = median(segNn)! / 1000.0;
+  final segHi = rsaCeilingHz(segBeat);
+  final segOk = rsaUnambiguousHz(segBeat);
+  if (segOk <= rsaLoHz) return const _RsaSegmentResult(2);
   final grid = math.max(64, ((segHi - rsaLoHz) * 4 * segSpan).ceil());
   final ls = lombScargle(segT, segNn, freqGrid(rsaLoHz, segHi, grid));
   if (ls == null) return const _RsaSegmentResult(3);
@@ -338,7 +501,15 @@ _RsaSegmentResult _rsaSegment(
     if (pk <= rsaLoHz + math.min(2 / segSpan, 2 / rsaSegmentSec)) {
       return const _RsaSegmentResult(5);
     }
-  return _RsaSegmentResult(0, pk * 60.0, pk, _powerAt(ls, pk));
+  // The search still ran to the Nyquist, so this IS the window's strongest
+  // peak — not the strongest one below the limit, which would be the spurious
+  // in-band structure the 24 br/min cap used to publish.
+  final hr = 60 / segBeat;
+  if (pk > segOk) {
+    return _RsaSegmentResult(
+        6, pk * 60.0, pk, _powerAt(ls, pk), segOk * 60, hr);
+  }
+  return _RsaSegmentResult(0, pk * 60.0, pk, _powerAt(ls, pk), null, hr);
 }
 
 Metric<RespEstimate> _rsaMetricFromSegments(
@@ -348,12 +519,18 @@ Metric<RespEstimate> _rsaMetricFromSegments(
   required double minConsensus,
   required double segSec,
   required double hiHz,
+  required double okHz,
+  required double beatSec,
 }) {
   const inputs = ['rr_cleaned', 'beat_times'];
   final peaks = <double>[];
   final peakHz = <double>[];
   final peakPwr = <double>[];
+  final peakHr = <double>[];
+  final amb = <_RsaSegmentResult>[];
   var atCeiling = 0, atFloor = 0, belowBand = 0, thin = 0, gappy = 0;
+  var ambiguous = 0;
+  var okLo = double.infinity, okHi = 0.0;
   // The ceilings those sub-windows peaked at, br/min — their own, which
   // move with heart rate; not the whole input's.
   var ceilingLo = double.infinity, ceilingHi = 0.0;
@@ -362,10 +539,16 @@ Metric<RespEstimate> _rsaMetricFromSegments(
       peaks.add(segment.brpm!);
       peakHz.add(segment.peakHz!);
       peakPwr.add(segment.power!);
+      peakHr.add(segment.hrBpm!);
     } else if (segment.kind == 1) {
       atCeiling++;
       ceilingLo = math.min(ceilingLo, segment.ceilingBrpm!);
       ceilingHi = math.max(ceilingHi, segment.ceilingBrpm!);
+    } else if (segment.kind == 6) {
+      ambiguous++;
+      amb.add(segment);
+      okLo = math.min(okLo, segment.ceilingBrpm!);
+      okHi = math.max(okHi, segment.ceilingBrpm!);
     } else if (segment.kind == 2) {
       belowBand++;
     } else if (segment.kind == 5) {
@@ -376,15 +559,47 @@ Metric<RespEstimate> _rsaMetricFromSegments(
       thin++;
     }
   }
-  final dropped = atCeiling + atFloor + belowBand + thin + gappy;
+  // HEART-RATE TRACKING. Past-limit peaks that do not follow heart rate are
+  // the breathing rate, not a fold of a faster one ([rsaHrTrackingSlope]).
+  // Tested over the night's peaks on both sides of the limit: an alias would
+  // drag the whole set's slope toward 1.
+  ({double slope, double se, bool pass})? tracking;
+  var kept = 0;
+  if (amb.isNotEmpty) {
+    tracking = rsaHrTrackingTest([...peakHr, for (final a in amb) a.hrBpm!],
+        [...peaks, for (final a in amb) a.brpm!],
+        resolutionBrpm: 60 / segSec);
+    if (tracking != null && tracking.pass) {
+      for (final a in amb) {
+        peaks.add(a.brpm!);
+        peakHz.add(a.peakHz!);
+        peakPwr.add(a.power!);
+      }
+      kept = amb.length;
+      ambiguous = 0;
+    }
+  }
+  final dropped = atCeiling + atFloor + belowBand + thin + gappy + ambiguous;
   final total = peaks.length + dropped;
   if (peaks.length < 3) {
     // The largest counter is the reason; ties go to the earlier entry.
     final reasons = <(int, String)>[
       (
+        ambiguous,
+        ambiguous == 0
+            ? ''
+            : '$ambiguous of $total sub-windows peaked above '
+                '${okLo.toStringAsFixed(1)}'
+                '${okHi > okLo ? '–${okHi.toStringAsFixed(1)}' : ''} br/min, '
+                'where at sleeping heart rate '
+                '${(60 / beatSec).toStringAsFixed(1)} bpm the peak could be '
+                'an alias of a faster rate folded down by the beat timing'
+                '${_trackingNote(tracking)}'
+      ),
+      (
         belowBand,
-        '$belowBand of $total sub-windows had a beat rate too low to cover '
-            'the HF band (any peak could be an alias)'
+        '$belowBand of $total sub-windows had a beat rate too low to tell '
+            'any breathing rate from an alias'
       ),
       (
         atCeiling,
@@ -433,15 +648,19 @@ Metric<RespEstimate> _rsaMetricFromSegments(
   }
   // A floor-pinned sub-window is a vote for "below the band", not an
   // abstention: leaving it out let the few skirt sub-windows that cleared the
-  // floor guard agree among themselves and publish a rate.
-  final consensus = within / (peaks.length + atFloor);
+  // floor guard agree among themselves and publish a rate. An ambiguous one
+  // is the same vote at the top: a rate sitting on the alias limit puts half
+  // its sub-windows either side, and the half below must not publish alone.
+  final voters = peaks.length + atFloor + ambiguous;
+  final consensus = within / voters;
   if (consensus < minConsensus) {
     return Metric<RespEstimate>.absent(
       tier: Tier.high,
       inputs_used: inputs,
       note: 'HF peak unstable across the window\'s own sub-windows — only '
-          '$within of ${peaks.length + atFloor} ${round6(segSec)}s sub-windows fall '
-          'within ${round6(tolBrpm)} br/min of the median; withheld',
+          '$within of $voters ${round6(segSec)}s sub-windows fall '
+          'within ${round6(tolBrpm)} br/min of the median; withheld'
+          '${ambiguous > 0 ? '; $ambiguous of them peaked past the alias limit${_trackingNote(tracking)}' : ''}',
     );
   }
   // ONE SOURCE for the reported triple. `brpm` used to be median(peaks) while
@@ -475,7 +694,9 @@ Metric<RespEstimate> _rsaMetricFromSegments(
         'median of ${peaks.length} ${round6(segSec)}s sub-windows, $within of '
         'them within ${round6(tolBrpm)} br/min of it — brpm, peak_hz and power '
         'all come from the medoid sub-window); PRV-derived; this window could '
-        'resolve up to ${round6(hiHz * 60)} br/min',
+        'resolve up to ${round6(hiHz * 60)} br/min'
+        '${okHz < hiHz ? ', free of aliasing below ${(okHz * 60).toStringAsFixed(1)} br/min' : ''}'
+        '${kept > 0 ? '; $kept sub-windows past that limit kept because their peak did not follow heart rate (${tracking!.slope.toStringAsFixed(2)} ± ${tracking.se.toStringAsFixed(2)} br/min per bpm; an alias moves 1)' : ''}',
   );
 }
 
@@ -484,8 +705,10 @@ Metric<RespEstimate> _rsaMetricFromSegments(
 /// The whole-input ceiling comes from the MEDIAN beat interval, so every folded
 /// NN is kept once more in [_sorted] ([double.compareTo] order, as `median`
 /// sorts); a snapshot merges the tail in. Checkpoint version 3 also carries
-/// the floor outcomes. Versions 1 and 2
-/// are refused because their closed windows did not apply the floor guard.
+/// the floor outcomes; version 4 the alias-ambiguity outcome (kind 6). Versions
+/// 1 and 2 are refused because their closed windows did not apply the floor
+/// guard; version 3 because its closed windows withheld every sub-window under
+/// a 24 br/min Nyquist instead of testing the peak.
 // Welch 1967; Lomb 1976; Scargle 1982; Press & Rybicki 1989; DeBoer, Karemaker &
 // Strackee 1984, as in rsaRespRate(). Shared segment scoring, retained exact NN
 // median and provisional windows reproduce batch.
@@ -504,7 +727,7 @@ class RsaRespStream {
       if (field(j, 'type') != 'RsaRespStream') {
         throw const FormatException('not an RsaRespStream checkpoint');
       }
-      if (field(j, 'version') != 3) {
+      if (field(j, 'version') != 4) {
         throw const FormatException('unsupported RsaRespStream version');
       }
       final n = decodeCount(field(j, 'n'));
@@ -536,18 +759,24 @@ class RsaRespStream {
       for (final value in encoded) {
         final r = decodeMap(value);
         final kind = field(r, 'kind');
-        if (kind is! int || kind < 0 || kind > 5) {
+        if (kind is! int || kind < 0 || kind > 6) {
           throw const FormatException('invalid RSA segment');
         }
         final brpm = decodeDoubleOrNull(field(r, 'brpm'));
         final peakHz = decodeDoubleOrNull(field(r, 'peakHz'));
         final power = decodeDoubleOrNull(field(r, 'power'));
         final ceiling = decodeDoubleOrNull(field(r, 'ceiling'));
-        if ((kind == 0) != (brpm != null && peakHz != null && power != null) ||
-            (kind == 1) != (ceiling != null)) {
+        final hr = decodeDoubleOrNull(field(r, 'hr'));
+        final hasPeak = kind == 0 || kind == 6;
+        if (hasPeak !=
+                (brpm != null && peakHz != null && power != null && hr != null) ||
+            (!hasPeak &&
+                (brpm != null || peakHz != null || power != null || hr != null)) ||
+            (kind == 1 || kind == 6) != (ceiling != null)) {
           throw const FormatException('invalid RSA segment');
         }
-        s._closed.add(_RsaSegmentResult(kind, brpm, peakHz, power, ceiling));
+        s._closed
+            .add(_RsaSegmentResult(kind, brpm, peakHz, power, ceiling, hr));
       }
       return s;
     } on FormatException {
@@ -559,7 +788,7 @@ class RsaRespStream {
 
   Map<String, dynamic> toJson() => {
         'type': 'RsaRespStream',
-        'version': 3,
+        'version': 4,
         'n': _n,
         'first': _first == null ? null : encodeDouble(_first!),
         'last': _last == null ? null : encodeDouble(_last!),
@@ -648,15 +877,12 @@ class RsaRespStream {
         percentileSorted(_mergeSorted(_sorted, [...tailNnMs]..sort()), 50)! /
             1000.0;
     final hiHz = rsaCeilingHz(beatSec);
-    if (hiHz < rsaHiHz) {
+    final okHz = rsaUnambiguousHz(beatSec);
+    if (okHz <= rsaLoHz) {
       return Metric<RespEstimate>.absent(
           tier: Tier.high,
           inputs_used: const ['rr_cleaned', 'beat_times'],
-          note: 'sleeping heart rate ${round6(60 / beatSec)} bpm (median beat '
-              'interval ${round6(beatSec)} s) can resolve breathing from beat '
-              'timing only up to ${round6(hiHz * 60)} br/min, below the top of '
-              'the normal 9–24 br/min band, so any peak could be an alias; rate '
-              'withheld');
+          note: _withheldForHeartRate(beatSec, okHz));
     }
     var segSec = rsaSegmentSec;
     if (span < 2 * segSec) segSec = span / 2;
@@ -685,7 +911,9 @@ class RsaRespStream {
         tolBrpm: tolBrpm,
         minConsensus: minConsensus,
         segSec: rsaSegmentSec,
-        hiHz: hiHz);
+        hiHz: hiHz,
+        okHz: okHz,
+        beatSec: beatSec);
   }
 
   void _settle() {

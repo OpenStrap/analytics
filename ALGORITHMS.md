@@ -96,7 +96,7 @@ Grouped by family (subdirectory under `lib/src/onehz/`). File paths are relative
 ### `respiration/`
 | Function | File | Method | Citation |
 |---|---|---|---|
-| `rsaRespRate` | `respiration/resp_rate.dart` | respiratory sinus arrhythmia — HF spectral peak of the RR series: Lomb–Scargle on native beat times in 300 s Welch sub-windows (≥ 80 % covered by clean beats), median across them with an agreement gate; beat-rate Nyquist from the median NN | Welch 1967; Lomb 1976; Scargle 1982; Press & Rybicki 1989; DeBoer, Karemaker & Strackee 1984 |
+| `rsaRespRate` | `respiration/resp_rate.dart` | respiratory sinus arrhythmia — HF spectral peak of the RR series: Lomb–Scargle on native beat times in 300 s Welch sub-windows (≥ 80 % covered by clean beats), median across them with an agreement gate; beat-rate Nyquist from the median NN. Below 60 bpm a sub-window's peak is withheld when its fold about that Nyquist (beat rate − f) is itself ≤ 30 br/min (`rsaUnambiguousHz`), unless the night's heart-rate drift shows the peaks do not follow heart rate as a fold would — OLS slope of peak on sub-window HR, alias predicts 1, breathing 0; kept when slope + 2·SE < 0.5 both pooled and over the slower-heart half, SE floored at the periodogram resolution and inflated √2 for the 50 % overlap (`rsaHrTrackingTest`) — **internal rule**; its components are cited, the √2 is an approximation | Welch 1967; Lomb 1976; Scargle 1982; Press & Rybicki 1989; DeBoer, Karemaker & Strackee 1984; Gersten et al. 1999; Shannon 1949 |
 | `riivRespRate` / `fuseRespRate` | `respiration/resp_rate.dart` | respiration-induced intensity variation, fused with the RSA estimate | Pimentel et al. (multi-grid RIIV fusion) |
 | `cvhrApnea` / `cvhrApneaScreen` | `respiration/cvhr_apnea.dart` | cyclic-variation-in-HR apnea screening | Hayano 2011 |
 | `relativeOdi` | `respiration/relative_odi.dart` | ratio-of-ratios relative desaturation index — **never an absolute SpO2 claim** | — |
@@ -163,7 +163,7 @@ code comments describe parity tests, not universal numerical guarantees.
 | `RrSandwich / NnColumn` | `foundations/rr_sandwich.dart` | Re-corrects raw seams, preserves source timestamps; uncapped long-run limitation | Lipponen & Tarvainen 2019; Peltola 2012; inner method attribution applies |
 | `EpochRows / EpochRowsMemo / CardioRowCache / cardioEpochFeatures / classifyCardioEpochs` | `sleep/epoch_rows.dart; sleep/cardio_row_cache.dart; sleep/cardio_stager.dart` | Session-anchored feature rows and dependency-checked reuse; internal fitted weights and calibration rules are ESTIMATE with low confidence | van Hees 2013; Long 2016; Fonseca 2015/2018 |
 | `HrvFreqStream` | `clinical/hrv_freq_stream.dart` | Append-only batch-equivalent Welch band processing | Laguna, Moody & Mark 1998; Bigger 1992; Welch 1967 |
-| `RsaRespStream` | `respiration/resp_rate.dart` | Append-only RSA windows and exact median-NN ceiling | Welch 1967; Lomb 1976; Scargle 1982; Press & Rybicki 1989; DeBoer, Karemaker & Strackee 1984 |
+| `RsaRespStream` | `respiration/resp_rate.dart` | Append-only RSA windows and exact median-NN ceiling and alias limit | Welch 1967; Lomb 1976; Scargle 1982; Press & Rybicki 1989; DeBoer, Karemaker & Strackee 1984; Gersten et al. 1999; Shannon 1949 |
 | `CvhrStream` | `respiration/cvhr_apnea.dart` | Shared batch/stream CVHR screening | Hayano 2011 |
 | `irregularBeatScreenDetailed / irregularWindowVerdict / IrregularScreenState` | `clinical/irregular_rhythm.dart; clinical/irregular_window.dart; clinical/irregular_rhythm_state.dart; clinical/irregular_diagnostics.dart` | Internal SD1/SD2, pNNx and sustained-window rule, ESTIMATE with low confidence | Task Force 1996 supports successive-difference HRV components only, not classifier calibration |
 | `RunningMoments` | `incremental_core.dart` | Welford updates and algebraic removal with nonnegative M2 clamp; partition merge | Welford 1962; Chan, Golub & LeVeque 1983 |
@@ -206,6 +206,9 @@ Malik et al.
 References added for the methods above:
 
 - Press, W. H., Teukolsky, S. A., Vetterling, W. T., Flannery, B. P. (2007). Numerical Recipes: The Art of Scientific Computing, 3rd ed., §13.8 Spectral Analysis of Unevenly Sampled Data. Cambridge University Press.
+- DeBoer, R. W., Karemaker, J. M., Strackee, J. (1984). Comparing spectra of a series of point events particularly for heart rate variability data. IEEE Transactions on Biomedical Engineering BME-31(4):384-387.
+- Gersten, A., Gersten, O., Ronen, A., Cassuto, Y. (1999). The RR interval spectrum, the ECG signal and aliasing. arXiv:physics/9911017 (preprint, not peer reviewed): aliasing when the breathing rate exceeds half the heart rate.
+- Shannon, C. E. (1949). Communication in the presence of noise. Proceedings of the IRE 37(1):10-21.
 - Hirsch, J. A., Bishop, B. (1981). Respiratory sinus arrhythmia in humans: how breathing pattern modulates heart rate. American Journal of Physiology 241(4):H620-H629.
 - Welford, B. P. (1962). Note on a method for calculating corrected sums of squares and products. Technometrics 4(3):419-420.
 - Chan, T. F., Golub, G. H., LeVeque, R. J. (1983). Algorithms for computing the sample variance: analysis and recommendations. The American Statistician 37(3):242-247.

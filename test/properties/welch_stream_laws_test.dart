@@ -64,7 +64,7 @@ typedef Json = Map<String, dynamic>;
 
 const _flavours = [
   'sleep', // ~57 bpm, breathing at 0.24 Hz, LF and VLF waves, a little noise
-  'slow heart', // NN ~1420 ms: the RSA ceiling sits under the HF band
+  'slow heart', // NN ~1420 ms: 12 br/min against a ~12.3 br/min alias limit
   'gappy', // a 40 s dropout every 400 beats, a 150 s one every 700
   'apnea', // +80 ms half-sine bumps, 20 s wide, every 45 s (CVHR cycles)
   'whole seconds', // beat times floored to whole seconds, ties included
@@ -626,7 +626,7 @@ class _RsaOps extends _Ops<RsaRespStream> {
 
   @override
   List<Object?> get badVersions =>
-      const [1, 0, 2, -1, '3', null, true, 3.5, 1 << 40];
+      const [1, 0, 2, 3, -1, '4', null, true, 4.5, 1 << 40];
 
   @override
   List<void Function(Json)> get refuseMutations => [
@@ -645,7 +645,7 @@ class _RsaOps extends _Ops<RsaRespStream> {
           if ((j['n'] as int) == 0) j['first'] = 0.0; // a start without beats
         },
         (j) => (j['closed'] as List).add({
-              'kind': 6, // no such sub-window outcome
+              'kind': 7, // no such sub-window outcome
               'brpm': null,
               'peakHz': null,
               'power': null,
@@ -753,7 +753,7 @@ class _RsaOps extends _Ops<RsaRespStream> {
         _c(0, 20, ev: 1),
         _c(0, 700, splits: 5, cut: 2, restart: 85),
         _c(0, 1600, splits: 6, cut: 3, restart: 127, ev: 1),
-        _c(1, 900, ev: 1), // withheld: the ceiling is under the band
+        _c(1, 900, ev: 1), // withheld: its peak sits past the alias limit
         _c(2, 1600, splits: 6, cut: 4, restart: 42, ev: 1), // gappy
         _c(4, 1800, splits: 5, cut: 5, ev: 4), // whole seconds
         _c(5, 1500, splits: 4, cut: 6, restart: 3, ev: 5), // outliers and NaN
@@ -1110,8 +1110,8 @@ void main() {
         notes.add(m.note ?? '');
       }
       expect(rate, isTrue, reason: 'a rate among the forced nights');
-      expect(notes.any((s) => s.startsWith('sleeping heart rate')), isTrue,
-          reason: 'a night withheld below the HF band');
+      expect(notes.any((s) => s.contains('alias')), isTrue,
+          reason: 'a slow-heart night withheld as a possible alias');
       expect(notes.any((s) => s.contains('artifact fraction')), isTrue);
     });
 

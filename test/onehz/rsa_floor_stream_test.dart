@@ -35,7 +35,7 @@ void main() {
     expect(withTail.toJson(), batch.toJson());
     stream.fold(nn.sublist(split), times.sublist(split));
     expect(stream.snapshot(artifactFraction: 0).toJson(), batch.toJson());
-    for (final old in [1, 2]) {
+    for (final old in [1, 2, 3]) {
       expect(() => RsaRespStream.fromJson({...saved, 'version': old}),
           throwsFormatException);
     }
