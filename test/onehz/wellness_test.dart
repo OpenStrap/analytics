@@ -1276,6 +1276,60 @@ void main() {
     });
   });
 
+  // gen4 on the u16@72 candidate (edge algo 146): its own 20-count band,
+  // measured on 5 real WHOOP 4.0 nights. Shapes below are those nights':
+  // a ~340-count plateau with up to ~15 counts of overnight rhythm, a strap
+  // that starts ~70 counts cold and settles within minutes, and a 115-minute
+  // off-body segment ~58 counts low.
+  group('nightlySkinTemp gen4_u16_72 (measured band)', () {
+    List<AdcSample> night({int coldSec = 0, int dip = 15}) => [
+          for (var i = 0; i < 21600; i++)
+            AdcSample(
+                i * 1000.0,
+                (i >= 3600 && i < 3600 + coldSec)
+                    ? 282.0
+                    : 340.0 - dip * (i % 7200) / 7200),
+        ];
+
+    test('a clean night with its overnight rhythm keeps every sample', () {
+      final m = nightlySkinTemp(night(), deviceFamily: 'gen4_u16_72');
+      expect(m.present, isTrue, reason: m.note);
+      expect(m.value!.settledFraction, 1.0);
+      expect(m.value!.unit, 'adc_counts');
+    });
+
+    test('a 115-minute off-body segment REFUSES the night', () {
+      final m = nightlySkinTemp(night(coldSec: 6900, dip: 0),
+          deviceFamily: 'gen4_u16_72');
+      expect(m.present, isFalse);
+      expect(m.note, startsWith('unsettled_skin_temp:settled=0.680556'));
+    });
+
+    test('a warm-up after the don is trimmed, the rest is kept', () {
+      // 6 minutes rising linearly from 270 to the 340 plateau.
+      final s = [
+        for (var i = 0; i < 21600; i++)
+          AdcSample(i * 1000.0, i < 360 ? 270.0 + 70.0 * i / 360 : 340.0),
+      ];
+      final m = nightlySkinTemp(s, deviceFamily: 'gen4_u16_72');
+      expect(m.present, isTrue, reason: m.note);
+      // Below 320 (= 340 - 20) for the first 257 seconds.
+      expect(m.value!.settledFraction, closeTo(1 - 258 / 21600, 1e-9));
+      expect(m.value!.mean, closeTo(340.0, 0.1));
+    });
+
+    test('it does not borrow the u16@68 band: 30 counts low is not skin', () {
+      final s = [
+        for (var i = 0; i < 21600; i++)
+          AdcSample(i * 1000.0, i < 2160 ? 310.0 : 340.0),
+      ];
+      final u72 = nightlySkinTemp(s, deviceFamily: 'gen4_u16_72');
+      final u68 = nightlySkinTemp(s, deviceFamily: 'gen4');
+      expect(u72.value!.settledFraction, closeTo(0.9, 1e-9));
+      expect(u68.value!.settledFraction, 1.0);
+    });
+  });
+
   // The rings' PROVISIONAL settle band (temp_circadian.dart `_tempCal`), set
   // on synthetic nights since no real ring night exists yet. A night is 90
   // five-minute records in centi-°C: a plateau with a slow drift and ±0.2 °C
