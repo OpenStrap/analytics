@@ -434,33 +434,91 @@ LombScargle? lombScargle(List<double> t, List<double> y, List<double> freqsHz) {
   // One-sided periodogram → density: 2·Δt, with Δt the MEAN sample interval.
   final psdScale = 2.0 * span / (n - 1);
 
+  // Single pass per frequency, two trig-free identities (Press, Teukolsky,
+  // Vetterling & Flannery, Numerical Recipes 3rd ed. 2007, §13.8 `period`).
+  // With c = cos ωt', s = sin ωt' (t' = t − t0):
+  //   Σ sin 2ωt' = Σ 2sc,  Σ cos 2ωt' = Σ (c² − s²)        → τ as before
+  //   Σ y cos ω(t'−τ) = cosωτ·Σyc + sinωτ·Σys   (angle subtraction)
+  //   Σ cos² ω(t'−τ) = ½(n + cos2ωτ·Σc2 + sin2ωτ·Σs2), Σ sin² = n − that.
+  // On a uniform grid (c, s) advance by a per-point rotation, re-seeded from
+  // exact trig every [reseed] steps so recurrence drift stays at rounding.
+  final m = freqsHz.length;
+  final dts = [for (final ti in t) ti - t0];
+  final step = m > 1 ? freqsHz[1] - freqsHz[0] : 0.0;
+  const reseed = 32;
+  // Uniform means the recurrence lands on every LABELLED frequency: between
+  // re-seeds it evaluates f[a] + j·step, so each bin's distance from that,
+  // times the span, bounds its phase error — held to 1e-9 rad, inside the
+  // repo's 1e-8 relative comparison tolerance. A per-step tolerance alone let
+  // 31 small errors add up (~1.7e-6 rad over a 30,000 s night). Negated `<=`
+  // and the isFinite test send NaN or ±∞ anywhere in the grid to exact trig,
+  // where it costs its own bin and nothing else.
+  var uniform = m > 1 && step.isFinite;
+  for (var k = 1; k < m && uniform; k++) {
+    final a = k - k % reseed;
+    final drift = (freqsHz[k] - (freqsHz[a] + (k - a) * step)).abs();
+    if (!freqsHz[k].isFinite || !(2 * math.pi * drift * span <= 1e-9)) {
+      uniform = false;
+    }
+  }
+  // A basis denominator this small is computed directly instead of from the
+  // closed form, whose rounding (~n·ε) would be a visible share of it.
+  final directBelow = 1e-7 * n;
+  // Directly summed, a basis whose RMS is under 1e-9 is every point sitting
+  // on a node (even sampling at Nyquist): rounding, not a component.
+  final nodeBelow = 1e-18 * n;
+  final c = List<double>.filled(n, 0), s = List<double>.filled(n, 0);
+  // The per-point rotation only exists on a uniform grid.
+  final dw = 2 * math.pi * step;
+  final cd = uniform ? [for (final d in dts) math.cos(dw * d)] : const <double>[];
+  final sd = uniform ? [for (final d in dts) math.sin(dw * d)] : const <double>[];
   final out = <LsPoint>[];
-  for (final fHz in freqsHz) {
+  for (var k = 0; k < m; k++) {
+    final fHz = freqsHz[k];
     final w = 2 * math.pi * fHz; // angular frequency (rad / time-unit)
+    if (!uniform || k % reseed == 0) {
+      for (var i = 0; i < n; i++) { c[i] = math.cos(w * dts[i]); s[i] = math.sin(w * dts[i]); }
+    } else {
+      for (var i = 0; i < n; i++) {
+        final ci = c[i], si = s[i];
+        c[i] = ci * cd[i] - si * sd[i];
+        s[i] = si * cd[i] + ci * sd[i];
+      }
+    }
     if (w == 0) {
       out.add(const LsPoint(0, 0));
       continue;
     }
-    // τ: phase reference for time-shift invariance.
-    var sin2 = 0.0, cos2 = 0.0;
-    for (final ti in t) {
-      sin2 += math.sin(2 * w * (ti - t0));
-      cos2 += math.cos(2 * w * (ti - t0));
-    }
-    final tau = math.atan2(sin2, cos2) / (2 * w);
-
-    var cNum = 0.0, cDen = 0.0, sNum = 0.0, sDen = 0.0;
+    var s2 = 0.0, c2 = 0.0, yc1 = 0.0, ys1 = 0.0;
     for (var i = 0; i < n; i++) {
-      final arg = w * ((t[i] - t0) - tau);
-      final c = math.cos(arg);
-      final s = math.sin(arg);
-      cNum += yc[i] * c;
-      cDen += c * c;
-      sNum += yc[i] * s;
-      sDen += s * s;
+      final ci = c[i], si = s[i];
+      s2 += 2 * si * ci;
+      c2 += ci * ci - si * si;
+      yc1 += yc[i] * ci;
+      ys1 += yc[i] * si;
     }
-    final term1 = cDen == 0 ? 0.0 : (cNum * cNum) / cDen;
-    final term2 = sDen == 0 ? 0.0 : (sNum * sNum) / sDen;
+    final twoWTau = math.atan2(s2, c2);
+    final cT = math.cos(twoWTau / 2), sT = math.sin(twoWTau / 2);
+    final c2T = math.cos(twoWTau), s2T = math.sin(twoWTau);
+    var cDen = 0.5 * (n + c2T * c2 + s2T * s2);
+    var sDen = n - cDen;
+    var cNum = cT * yc1 + sT * ys1;
+    var sNum = cT * ys1 - sT * yc1;
+    if (cDen <= directBelow || sDen <= directBelow) {
+      // Rare (a near-degenerate basis): one more pass, the two-pass form's
+      // sums at the same τ. A small but real direction (ω·span ≪ 1) keeps its
+      // power; a node-only one reads as empty below.
+      cDen = sDen = cNum = sNum = 0;
+      for (var i = 0; i < n; i++) {
+        final ca = c[i] * cT + s[i] * sT, sa = s[i] * cT - c[i] * sT;
+        cDen += ca * ca;
+        sDen += sa * sa;
+        cNum += yc[i] * ca;
+        sNum += yc[i] * sa;
+      }
+    }
+    final term1 = cDen <= nodeBelow ? 0.0 : (cNum * cNum) / cDen;
+    final term2 = sDen <= nodeBelow ? 0.0 : (sNum * sNum) / sDen;
     out.add(LsPoint(fHz, 0.5 * (term1 + term2) * psdScale));
   }
   return LombScargle(out);

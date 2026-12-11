@@ -74,7 +74,7 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
   GroupDecl(
     id: 'found.core',
     kind: GroupKind.foundation,
-    counter: 2,
+    counter: 3, // 3: Lomb-Scargle trig-free recurrence (last-digit drift)
     members: ['median'],
     api: ['needBaselineNote'],
     files: [
