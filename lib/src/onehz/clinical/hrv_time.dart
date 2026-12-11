@@ -148,11 +148,21 @@ bool _onCoarseLattice(List<List<double>> diffRuns, double msd) =>
 /// The one RMSSD jitter verdict every path shares: ACF1 below the floor AND
 /// the spectrum does not show a respiratory line on a low white floor.
 bool _jitterRefused(double? acf1, List<List<double>> runs,
-    {int minSegments = 20}) {
+    {int minSegments = 20, List<List<double>>? shareRuns}) {
   if (acf1 == null || acf1 >= kNnDiffAcf1Floor) return false;
-  final share = nnDiffNoiseShare(runs, minSegments: minSegments);
+  final share = nnDiffNoiseShare(shareRuns ?? runs, minSegments: minSegments);
   return share == null || share >= kNnDiffNoiseShareCeiling;
 }
+
+/// A second look for a night the per-window verdict refused: the same
+/// contributing beats read as ONE stream, not re-cut at every 5-min edge, so
+/// the spectral exemption can find its 20 segments on a low-HR night (see
+/// [kGateEctopicThreshold]). ACF1 is judged on [strictRuns]; only the noise
+/// share reads [shareRuns]. Called only when the first verdict refused, so a
+/// night that publishes today publishes the same value.
+bool _wholeStreamRefused(
+        List<List<double>> strictRuns, List<List<double>> shareRuns) =>
+    _jitterRefused(nnDiffAcf1(strictRuns), strictRuns, shareRuns: shareRuns);
 
 /// One 5-min window judged on its own: a measured ACF1 at or above the floor,
 /// or its own spectral line (4 segments is what a window at HR ~40 holds).
@@ -625,6 +635,7 @@ Metric<double> nocturnalRmssd(
   // calmest-looking windows while the night pooled to −0.43/−0.51.
   final runs = <List<double>>[];
   final perWindow = <List<List<double>>>[];
+  final keptIdx = <int>[]; // beats of the windows that contributed, in order
   final meanRr = <double>[];
   final indices = buckets.keys.toList()..sort();
   for (final idx in indices) {
@@ -669,11 +680,32 @@ Metric<double> nocturnalRmssd(
     if (nd < minBeatsPerWindow) continue;
     runs.addAll(winRuns);
     perWindow.add(winRuns);
+    keptIdx.addAll(seg);
     meanRr.add(mean([for (final i in seg) nnMs[i]])!);
     rmssds.add(math.sqrt(ssd / nd));
   }
   final acf1 = nnDiffAcf1(runs);
-  final refused = _jitterRefused(acf1, runs);
+  var refused = _jitterRefused(acf1, runs);
+  // A refused night main's path still publishes (steady breathing) keeps that
+  // value and window set: the second look is only for a night it leaves blank.
+  final mainKept =
+      refused ? _keptWindows(acf1, true, rmssds, perWindow, meanRr) : null;
+  if (refused && mainKept == null) {
+    // The NN here is already corrected upstream; same seam rule as above.
+    final whole = <List<double>>[];
+    var run = <double>[];
+    for (var k = 1; k < keptIdx.length; k++) {
+      final i = keptIdx[k], p = keptIdx[k - 1];
+      if (nnTimesMs[i] - nnTimesMs[p] > nnMs[i] + 0.5) {
+        if (run.isNotEmpty) whole.add(run);
+        run = <double>[];
+        continue;
+      }
+      run.add(nnMs[i] - nnMs[p]);
+    }
+    if (run.isNotEmpty) whole.add(run);
+    refused = _wholeStreamRefused(whole, whole);
+  }
   if (rmssds.isEmpty && !refused) {
     return const Metric<double>.absent(
       tier: Tier.high,
@@ -681,7 +713,9 @@ Metric<double> nocturnalRmssd(
       note: 'no usable 5-min windows for nocturnal RMSSD',
     );
   }
-  final kept = _keptWindows(acf1, refused, rmssds, perWindow, meanRr);
+  // Still refused here means mainKept was computed, and was null.
+  final kept = mainKept ??
+      (refused ? null : _keptWindows(acf1, false, rmssds, perWindow, meanRr));
   if (kept == null) {
     return Metric<double>.absent(
       tier: Tier.high,
@@ -724,6 +758,17 @@ Metric<double> nocturnalRmssd(
 /// A floor, not a weight: weighting by n would weight by HEART RATE, letting
 /// high-HR, low-RMSSD REM/arousal windows pull the mean down.
 const int kMinDiffsPerRmssdWindow = 20;
+
+/// Ectopic threshold for the stream the second look's spectral exemption reads
+/// (never the RMSSD values, which keep Malik's 20 %, and never ACF1). ESTIMATE:
+/// an engineering choice, not a published value. At a resting HR in the low
+/// 40s, respiratory sinus arrhythmia (Hirsch & Bishop 1981) is large next to
+/// the RR interval and the 20 % rule cuts the stream at beats a breath
+/// produced: on six WHOOP 4 nights at HR 43–47 it rejected 1,067–2,867 beats a
+/// night and left the exemption 3–14 of the 20 segments it needs; 30 % left
+/// 21–46. ACF1 stays on the 20 % stream because an ectopic pair this admits
+/// lifts ACF1 over the floor and would pass white noise.
+const double kGateEctopicThreshold = 0.30;
 
 /// The nightly headline RMSSD plus the diagnostics a `Metric<double>` cannot
 /// carry. Present only when the headline is.
@@ -889,6 +934,11 @@ Metric<SessionRmssd> sleepSessionRmssdDetail(
   final rmssds = <double>[];
   final runs = <List<double>>[]; // pooled jitter floor — see [nocturnalRmssd]
   final perWindow = <List<List<double>>>[];
+  // Beats of the windows that contributed, one segment per run of ADJACENT
+  // contributing windows: a dropped window between two leaves a gap the
+  // cleaner's median neighbourhood must not reach across.
+  final keptRr = <List<double>>[], keptTs = <List<double>>[];
+  int? lastKept;
   final meanRr = <double>[];
   var overCountedWindows = 0;
   var thinWindows = 0;
@@ -939,6 +989,13 @@ Metric<SessionRmssd> sleepSessionRmssdDetail(
     }
     runs.addAll(diffRuns);
     perWindow.add(diffRuns);
+    if (lastKept == null || idx != lastKept + 1) {
+      keptRr.add(<double>[]);
+      keptTs.add(<double>[]);
+    }
+    keptRr.last.addAll(winRr);
+    keptTs.last.addAll(winTs);
+    lastKept = idx;
     meanRr.add(mean([for (final r in rrRuns) ...r])!);
     rmssds.add(math.sqrt(ssd / nd));
   }
@@ -958,7 +1015,20 @@ Metric<SessionRmssd> sleepSessionRmssdDetail(
   // are noise, the honest output is no headline, not a plausible one — the
   // readiness composite already treats a null HRV driver as absent.
   final acf1 = nnDiffAcf1(runs);
-  final refused = _jitterRefused(acf1, runs);
+  var refused = _jitterRefused(acf1, runs);
+  // A refused night main's path still publishes (steady breathing) keeps that
+  // value and window set: the second look is only for a night it leaves blank.
+  final mainKept =
+      refused ? _keptWindows(acf1, true, rmssds, perWindow, meanRr) : null;
+  if (refused && mainKept == null) {
+    List<List<double>> diffsOf(double threshold) => [
+          for (var g = 0; g < keptRr.length; g++)
+            for (final r
+                in _cleanWindowRuns(keptRr[g], keptTs[g], threshold: threshold))
+              if (r.length >= 2) [for (var i = 1; i < r.length; i++) r[i] - r[i - 1]]
+        ];
+    refused = _wholeStreamRefused(diffsOf(0.20), diffsOf(kGateEctopicThreshold));
+  }
   if (rmssds.isEmpty && !refused) {
     return Metric<SessionRmssd>.absent(
       tier: Tier.high,
@@ -966,7 +1036,9 @@ Metric<SessionRmssd> sleepSessionRmssdDetail(
       note: 'no valid 5-min windows for sleep-session RMSSD$dropped',
     );
   }
-  final kept = _keptWindows(acf1, refused, rmssds, perWindow, meanRr);
+  // Still refused here means mainKept was computed, and was null.
+  final kept = mainKept ??
+      (refused ? null : _keptWindows(acf1, false, rmssds, perWindow, meanRr));
   if (kept == null) {
     return Metric<SessionRmssd>.absent(
       tier: Tier.high,
@@ -1024,9 +1096,9 @@ Metric<SessionRmssd> sleepSessionRmssdDetail(
 /// all — the tolerance is `nn[i] + 1000.0`, not `nocturnalRmssd`'s `+ 0.5`
 /// (which assumes sub-second beat times), so quantization alone never trips
 /// it while an actual multi-second-or-longer dropout still does.
-List<List<double>> _cleanWindowRuns(List<double> rr, List<double> ts) {
+List<List<double>> _cleanWindowRuns(List<double> rr, List<double> ts,
+    {double threshold = 0.20}) {
   const radius = 2;
-  const threshold = 0.20;
   // Range filter first, keeping each survivor's position in [rr] — BOTH filters
   // break a run, so neither one's compaction can manufacture a difference.
   final nn = <double>[];

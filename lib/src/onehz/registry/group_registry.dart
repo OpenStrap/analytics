@@ -137,7 +137,7 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
   GroupDecl(
     id: 'sleep.stage',
     kind: GroupKind.algorithm,
-    counter: 2,
+    counter: 3, // 3: session avgHrv follows the low-HR RMSSD gate's second look
     members: ['segmentSleep', 'stageMinuteRanges', 'cardioStager'],
     api: [
       'resetCardioObservations',
@@ -190,7 +190,7 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
   GroupDecl(
     id: 'hrv.freq',
     kind: GroupKind.algorithm,
-    counter: 2,
+    counter: 3, // 3: low-HR RMSSD gate reads an unbroken stream (abstention)
     members: ['hrvFreq'],
     api: [
       'nightHrvShape',
@@ -382,6 +382,15 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
       'lib/src/onehz/workout/observed_max_hr.dart',
       'lib/src/onehz/workout/time_in_zone_aggregator.dart',
     ],
+  ),
+  GroupDecl(
+    id: 'activity.vo2max_standing',
+    kind: GroupKind.algorithm,
+    counter: 1,
+    members: ['vo2maxStanding', 'fitnessAge'],
+    api: [],
+    deps: ['found.core'],
+    files: ['lib/src/onehz/clinical/vo2max_standing.dart'],
   ),
   GroupDecl(
     id: 'body.spo2_temp_coverage',
