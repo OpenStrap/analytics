@@ -122,8 +122,10 @@ void main() {
     expect(acc.n, 0);
   });
 
-  test('rsa: absent when oracle abstains (slow HR => ceiling below HF band)', () {
-    // 1500 ms beats: Nyquist 0.333 Hz < 0.40 => oracle refuses; so must we.
+  test('rsa: absent when oracle abstains (slow HR => alias limit near the floor)', () {
+    // 1500 ms beats: Nyquist 0.333 Hz, so only peaks under 1/1.5 − 0.5 =
+    // 0.167 Hz (10 br/min) are free of aliasing; noise peaks above it are
+    // withheld by the oracle, and so must they be here.
     final x = _nn(900, step: 1500, noise: 10, seed: 2);
     final st = RsaWelchState();
     var at = 0;
@@ -135,6 +137,7 @@ void main() {
       final got = st.evaluate(const [], const [], artifactFraction: 0.05);
       sameEnvelope(got, want, why: 'cut=$cut');
       expect(got.value?.brpm, want.value?.brpm);
+      expect(want.present, isFalse, reason: want.note);
     }
   });
 

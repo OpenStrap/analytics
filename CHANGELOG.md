@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+### Changed
+- `rsaRespRate` / `RsaRespStream`: a slow sleeping heart no longer withholds the
+  whole night. The old gate refused every window whose beat-rate Nyquist was
+  under 24 br/min (sleeping HR under ~48 bpm). Each sub-window now withholds
+  only a peak whose fold about the Nyquist (beat rate − f) could itself be a
+  breathing rate (≤ 30 br/min); see `rsaUnambiguousHz`. The whole window is
+  still withheld when nothing in the band is unambiguous (HR under ~39).
+  Ambiguous sub-windows count against the agreement gate, as floor-pinned ones
+  do. **Output change:** nights at HR ~39–48 can now carry a rate (slow
+  breathers); at HR 48–60, peaks within the fold zone that were published
+  before are now withheld — including true 26–28 br/min breathers the old gate
+  published as aliases at 20–24 br/min. New absence notes, and the notes' HR
+  and rates print to one decimal. `RsaRespStream` checkpoints are version 4;
+  version 3 is refused. Needs a `kAlgoVersion` bump in edge.
+- `rsaRespRate` / `RsaRespStream`: peaks past the alias limit are kept when the
+  night's heart-rate drift shows they are not a fold (`rsaHrTrackingTest`,
+  `rsaHrTrackingSlope`): an alias at `HR − f` moves 1 br/min per bpm, breathing
+  does not. Required both pooled and over the slower-heart half of the
+  sub-windows (where a fold starts), with the standard error floored at the
+  periodogram resolution so a flat heart rate can never pass. **Output
+  change:** more nights at a low sleeping heart rate carry a rate (in a
+  37-night real sample, 7 → 18); notes on withheld nights state the measured
+  slope. Sub-window checkpoint entries carry `hr`, and past-limit ones their
+  peak. `night.rhythm` moves to counter 3.
+
 ### Added
 - `stageMinuteRanges`: a [lo, hi] range of minutes per sleep stage (wake,
   light, deep, REM, and NREM = light + deep). `lo` counts epochs that can only

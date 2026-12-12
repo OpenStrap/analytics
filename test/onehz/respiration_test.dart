@@ -156,6 +156,304 @@ void main() {
       expect(m.note, contains('alias'));
     });
 
+    // LOW SLEEPING HR. The gate used to withhold the WHOLE night whenever the
+    // beat Nyquist fell under 24 br/min — every sleeper under ~48 bpm, however
+    // slowly they breathed (reported: "sleeping heart rate 44.876589 bpm …
+    // rate withheld"). Aliasing is a mirror about the Nyquist: a peak is only
+    // ambiguous when its mirror is itself a breathing rate (≤ 30 br/min).
+    group('RSA at a low sleeping heart rate (45 bpm, Nyquist 22.5 br/min)', () {
+      Metric<RespEstimate> at(double brpm, {double hr = 45}) {
+        final s = syntheticRsaRr(
+            modHz: brpm / 60.0, hrBpm: hr, ampMs: 40, beats: 1500);
+        final c = correctRr(s.rr);
+        return rsaRespRate(c.nn, c.nnTimesMs,
+            artifactFraction: 1 - c.cleanFraction);
+      }
+
+      test('the unambiguous limit is 1/NN − 30 br/min, capped', () {
+        expect(rsaUnambiguousHz(60 / 45) * 60, closeTo(15.0, 1e-9));
+        expect(rsaUnambiguousHz(1.0), respHiHz); // HR 60: whole band
+        expect(rsaUnambiguousHz(0.8), respHiHz);
+      });
+
+      test('a slow breather (12 and 14 br/min) is REPORTED', () {
+        for (final brpm in [12.0, 14.0]) {
+          final m = at(brpm);
+          expect(m.present, isTrue, reason: '$brpm: ${m.note}');
+          expect(m.value!.brpm!, closeTo(brpm, 1.0));
+          expect(m.note, contains('free of aliasing below 15.0 br/min'));
+        }
+      });
+
+      test('a peak that could be a fold (18 br/min ↔ 27) is withheld', () {
+        final m = at(18);
+        expect(m.present, isFalse, reason: 'got ${m.value?.brpm}');
+        expect(m.note, contains('alias'));
+        final hr = RegExp(r'heart rate ([0-9.]+) bpm').firstMatch(m.note!);
+        expect(double.parse(hr!.group(1)!), closeTo(45, 1.0));
+      });
+
+      test('a fast breather folded into the band (26 → ~19) is withheld', () {
+        final m = at(26);
+        expect(m.present, isFalse, reason: 'got ${m.value?.brpm}');
+        expect(m.note, contains('alias'));
+      });
+
+      test('the stream agrees with the batch', () {
+        final s = syntheticRsaRr(
+            modHz: 13 / 60.0, hrBpm: 45, ampMs: 40, beats: 1500);
+        final c = correctRr(s.rr);
+        final batch = rsaRespRate(c.nn, c.nnTimesMs,
+            artifactFraction: 1 - c.cleanFraction);
+        final stream = RsaRespStream()..fold(c.nn, c.nnTimesMs);
+        final snap = stream.snapshot(artifactFraction: 1 - c.cleanFraction);
+        expect(batch.present, isTrue, reason: batch.note);
+        expect(snap.value!.brpm, batch.value!.brpm);
+        expect(snap.confidence, batch.confidence);
+        expect(snap.note, batch.note);
+      });
+
+      // The evidence sweep, pinned: a realistic night (rate wandering ±1
+      // br/min, RSA amplitude falling with rate — Hirsch & Bishop 1981 — an LF
+      // wave and beat noise) at sleeping HR 42–58 × true 8–28 br/min. Whatever
+      // is published must be the true rate; the old gate published 26 and 28
+      // as 20–24 at confidence 0.9 here.
+      test('sweep: nothing published at HR 42–58 is an alias', () {
+        var published = 0;
+        for (final hr in [42, 45, 48, 50, 55, 58]) {
+          for (final br in [8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28]) {
+            final r = math.Random(hr * 100 + br);
+            final meanRr = 60000.0 / hr;
+            final nn = <double>[], t = <double>[];
+            var clock = 0.0, phase = 0.0, prev = 0.0;
+            while (clock < 60 * 60 * 1000) {
+              final sec = clock / 1000;
+              final f = (br + math.sin(2 * math.pi * sec / 1200)) / 60;
+              phase += 2 * math.pi * f * (sec - prev);
+              prev = sec;
+              final v = meanRr +
+                  (600 / br) * math.sin(phase) +
+                  20 * math.sin(2 * math.pi * 0.08 * sec) +
+                  (r.nextDouble() - .5) * 16;
+              clock += v;
+              nn.add(v);
+              t.add(clock);
+            }
+            final c = correctRr(nn, rrTsMs: t);
+            final m = rsaRespRate(c.nn, c.nnTimesMs,
+                artifactFraction: 1 - c.cleanFraction);
+            if (!m.present) continue;
+            published++;
+            expect(m.value!.brpm!, closeTo(br.toDouble(), 2.0),
+                reason: 'HR $hr, true $br br/min published as '
+                    '${m.value!.brpm} — an alias');
+          }
+        }
+        expect(published, greaterThan(30), reason: 'the sweep must publish');
+      });
+
+      // HEART-RATE TRACKING. A night whose heart rate drifts (deep sleep,
+      // REM surges) tells a past-limit peak from an alias: the alias sits at
+      // HR − f_true and moves 1 br/min per bpm, breathing does not.
+      ({List<double> nn, List<double> t}) driftNight(
+          double hr0, double brpm, {double hrSwing = 3, int seed = 1}) {
+        final r = math.Random(seed);
+        final nn = <double>[], t = <double>[];
+        var clock = 0.0, phase = 0.0, prev = 0.0;
+        while (clock < 3 * 3600 * 1000) {
+          final sec = clock / 1000;
+          final rem = (sec % 5400) > 3600 && (sec % 5400) < 4800 ? 6.0 : 0.0;
+          final hr = hr0 + hrSwing * math.sin(2 * math.pi * sec / 5400) + rem;
+          phase += 2 * math.pi * (brpm / 60) * (sec - prev);
+          prev = sec;
+          final v = 60000 / hr +
+              (600 / brpm) * math.sin(phase) +
+              20 * math.sin(2 * math.pi * 0.08 * sec) +
+              (r.nextDouble() - .5) * 16;
+          clock += v;
+          nn.add(v);
+          t.add(clock);
+        }
+        return (nn: nn, t: t);
+      }
+
+      Metric<RespEstimate> rate(({List<double> nn, List<double> t}) x) {
+        final c = correctRr(x.nn, rrTsMs: x.t);
+        return rsaRespRate(c.nn, c.nnTimesMs,
+            artifactFraction: 1 - c.cleanFraction);
+      }
+
+      test('rsaHrTrackingSlope: an alias moves 1 br/min per bpm', () {
+        final hr = [for (var i = 0; i < 40; i++) 38.0 + i * 0.25];
+        final alias = [for (final h in hr) h - 27];
+        final fit = rsaHrTrackingSlope(hr, alias)!;
+        expect(fit.slope, closeTo(1, 1e-9));
+        expect(rsaHrTrackingTest(hr, alias)!.pass, isFalse);
+        final flat = [for (var i = 0; i < 40; i++) 14.0 + (i.isEven ? .2 : -.2)];
+        expect(rsaHrTrackingTest(hr, flat)!.pass, isTrue);
+        expect(rsaHrTrackingSlope(hr.sublist(0, 9), flat.sublist(0, 9)), isNull,
+            reason: 'under 10 sub-windows');
+        expect(rsaHrTrackingSlope(List.filled(20, 44.0), flat.sublist(0, 20)),
+            isNull, reason: 'heart rate never moved');
+      });
+
+      test('a 14 br/min breather on the limit, heart rate drifting: REPORTED',
+          () {
+        final m = rate(driftNight(43, 14));
+        expect(m.present, isTrue, reason: m.note);
+        expect(m.value!.brpm!, closeTo(14, 1.0));
+        expect(m.note, contains('did not follow heart rate'));
+      });
+
+      test('a full alias (true 27 at HR ~43) is withheld despite the drift', () {
+        final m = rate(driftNight(43, 27));
+        expect(m.present, isFalse, reason: 'got ${m.value?.brpm}');
+        expect(m.note, contains('alias'));
+      });
+
+      // Nights from the evidence sweeps that the POOLED slope alone published
+      // wrong (verified by disabling the slow-heart-half fit): the sweeps'
+      // own generators, reproduced exactly.
+      ({List<double> nn, List<double> t}) designNight(
+          double hr0, double br0, int seed) {
+        final r = math.Random(
+            seed * 7919 + (hr0 * 100).round() + (br0 * 10).round());
+        final phi = r.nextDouble() * 6.28;
+        final nn = <double>[], t = <double>[];
+        var clock = 0.0, phase = 0.0, prev = 0.0;
+        while (clock < 3 * 3600 * 1000) {
+          final sec = clock / 1000;
+          final rem = (sec % 5400) > 3600 && (sec % 5400) < 4800 ? 6.0 : 0.0;
+          final hr = hr0 + 3 * math.sin(2 * math.pi * sec / 5400 + phi) + rem;
+          final br = br0 + 0.7 * math.sin(2 * math.pi * sec / 1300 + phi);
+          phase += 2 * math.pi * (br / 60) * (sec - prev);
+          prev = sec;
+          final v = 60000 / hr +
+              (600 / br) * math.sin(phase) +
+              20 * math.sin(2 * math.pi * 0.08 * sec + phi) +
+              (r.nextDouble() - .5) * 16;
+          clock += v;
+          nn.add(v);
+          t.add(clock);
+        }
+        return (nn: nn, t: t);
+      }
+
+      ({List<double> nn, List<double> t}) heldOutNight(
+          double hr0, double br0, double k, int seed) {
+        final r = math.Random(seed * 104729 +
+            (hr0 * 1000).round() +
+            (br0 * 37).round() +
+            (k * 1e4).round());
+        final phi = r.nextDouble() * 6.28;
+        final nn = <double>[], t = <double>[];
+        var clock = 0.0, phase = 0.0, prev = 0.0, brNoise = 0.0;
+        while (clock < 6 * 3600 * 1000) {
+          final sec = clock / 1000;
+          final cyc = sec % 5400;
+          final rem = (cyc > 4200 && cyc < 5300 && sec > 5400) ? 8.0 : 0.0;
+          final deep = (cyc > 1200 && cyc < 2800) ? -2.5 : 0.0;
+          final hr =
+              hr0 + 2 * math.sin(2 * math.pi * sec / 9000 + phi) + rem + deep;
+          brNoise = 0.995 * brNoise + 0.08 * (r.nextDouble() - .5);
+          final br = math.max(6.0, br0 + k * (hr - hr0) + brNoise * 6);
+          phase += 2 * math.pi * (br / 60) * (sec - prev);
+          prev = sec;
+          final amp = (700 / br) * (0.7 + 0.3 * math.sin(2 * math.pi * sec / 2000));
+          final v = 60000 / hr +
+              amp * math.sin(phase) +
+              25 * math.sin(2 * math.pi * 0.07 * sec + phi) +
+              (r.nextDouble() - .5) * 20;
+          clock += v;
+          nn.add(v);
+          t.add(clock);
+        }
+        return (nn: nn, t: t);
+      }
+
+      test('a mixture (true 22 folds only in the slow-heart windows) is '
+          'withheld', () {
+        // At HR 37–49 a true 22 br/min is past the Nyquist in the slow-heart
+        // sub-windows (fold HR − 22, slope 1) and resolved in the fast ones
+        // (slope 0). Pooled the slope read 0.41 ± 0.03 and 19.5 br/min was
+        // published; the slow-heart half shows the fold.
+        final m = rate(designNight(40, 22, 0));
+        expect(m.present, isFalse, reason: 'got ${m.value?.brpm}');
+      });
+
+      test('held-out: true ~27 at HR ~52 is not published as ~24.5', () {
+        for (final k in [-0.1, 0.15]) {
+          final m = rate(heldOutNight(52, 27, k, 10));
+          if (m.present) {
+            expect(m.value!.brpm!, closeTo(27, 2.0),
+                reason: 'k $k: published ${m.value!.brpm}');
+          }
+        }
+      }, timeout: const Timeout(Duration(minutes: 2)));
+
+      test('no heart-rate movement: the test cannot decide, so withheld', () {
+        // A flat heart rate moves an alias no more than breathing, so the
+        // slope says nothing. Clean synthetic peaks have near-zero scatter;
+        // the resolution floor keeps that from passing. True 27 folds to 16.
+        for (final brpm in [14.5, 27.0]) {
+          final s = syntheticRsaRr(
+              modHz: brpm / 60, hrBpm: 43, ampMs: 40, beats: 3000);
+          final c = correctRr(s.rr);
+          final flat = rsaRespRate(c.nn, c.nnTimesMs,
+              artifactFraction: 1 - c.cleanFraction);
+          expect(flat.present, isFalse, reason: '$brpm: got ${flat.value?.brpm}');
+          expect(flat.note, contains('alias'));
+        }
+        // REM surges alone: the slow-heart half of the night never moves, so
+        // the half the fold would show in cannot be tested — withheld.
+        final m = rate(driftNight(43, 14.5, hrSwing: 0));
+        expect(m.present, isFalse, reason: 'got ${m.value?.brpm}');
+        expect(m.note, contains('slow-heart half'));
+      });
+
+      // The drift sweep, pinned: heart rate drifting ±3 bpm with REM surges,
+      // true 10–28 br/min at HR 40–46. Whatever is published is the true
+      // rate — including the true 22 at HR 40 the pooled-only test got wrong.
+      test('drift sweep: nothing published at HR 40–46 is an alias', () {
+        var published = 0;
+        for (final hr in [40.0, 43.0, 46.0]) {
+          for (final br in [10.0, 13.0, 16.0, 19.0, 22.0, 25.0, 28.0]) {
+            final m = rate(driftNight(hr, br, seed: 0));
+            if (!m.present) continue;
+            published++;
+            expect(m.value!.brpm!, closeTo(br, 2.0),
+                reason: 'HR $hr, true $br published as ${m.value!.brpm}');
+          }
+        }
+        expect(published, greaterThanOrEqualTo(6),
+            reason: 'the slow breathers must come through');
+      });
+
+      test('stream and batch agree on a kept-by-tracking night', () {
+        final x = driftNight(43, 14);
+        final c = correctRr(x.nn, rrTsMs: x.t);
+        final batch = rsaRespRate(c.nn, c.nnTimesMs,
+            artifactFraction: 1 - c.cleanFraction);
+        var stream = RsaRespStream()
+          ..fold(c.nn.sublist(0, 4000), c.nnTimesMs.sublist(0, 4000));
+        stream = RsaRespStream.fromJson(
+            jsonDecode(jsonEncode(stream.toJson())) as Map<String, dynamic>);
+        stream.fold(c.nn.sublist(4000), c.nnTimesMs.sublist(4000));
+        final snap = stream.snapshot(artifactFraction: 1 - c.cleanFraction);
+        expect(batch.present, isTrue, reason: batch.note);
+        expect(snap.value!.brpm, batch.value!.brpm);
+        expect(snap.confidence, batch.confidence);
+        expect(snap.note, batch.note);
+      });
+
+      test('under ~39 bpm nothing is unambiguous: withheld up front', () {
+        final m = at(10, hr: 36);
+        expect(m.present, isFalse, reason: 'got ${m.value?.brpm}');
+        expect(m.note, startsWith('sleeping heart rate'));
+        expect(m.note, contains('alias'));
+      });
+    });
+
     test('RSA: the note states the ceiling actually enforced', () {
       // It used to say "1 Hz Nyquist caps rate at 30 br/min" while enforcing 24.
       final s = syntheticRsaRr(modHz: 0.25, hrBpm: 60, ampMs: 40, beats: 500);
@@ -381,11 +679,12 @@ void main() {
           reason: 'every sub-window is ≥ 80 % covered and resolvable');
     });
 
-    test('RSA: sub-windows whose own heart rate is below the band are dropped',
-        () {
-      // 1.4 h at 56 bpm, then 0.6 h at 40 bpm (Nyquist 20 br/min, below the
-      // top of the HF band). The whole input's median clears the band; the
-      // slow stretch's sub-windows do not, and must not be used.
+    test('RSA: slow-heart sub-windows past their own alias limit are kept only '
+        'because their peak ignored a 16 bpm heart-rate drop', () {
+      // 1.4 h at 56 bpm, then 0.6 h at 40 bpm (alias limit 10 br/min). Each
+      // sub-window judges its own limit, so the slow stretch's 15 br/min peaks
+      // are past it. Heart rate fell 16 bpm and the peak did not move — an
+      // alias would have fallen 16 br/min — so the tracking test keeps them.
       final a =
           gappyRsaNight(5, hrBpm: 56, hours: 1.4, resp0Brpm: 15, resp1Brpm: 15);
       final b =
@@ -397,9 +696,8 @@ void main() {
           rsaRespRate(c.nn, c.nnTimesMs, artifactFraction: 1 - c.cleanFraction);
       expect(m.present, isTrue, reason: m.note);
       expect(m.value!.brpm!, closeTo(15.0, 1.0));
-      expect(m.value!.subwindows! - m.value!.usableSubwindows!,
-          greaterThanOrEqualTo(10),
-          reason: 'the 40 bpm stretch holds ~13 sub-windows');
+      expect(m.value!.usableSubwindows, m.value!.subwindows);
+      expect(m.note, contains('did not follow heart rate'));
     });
 
     test(
