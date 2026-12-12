@@ -188,7 +188,11 @@ class HeartRateZones {
   ) {
     // A timestamp that is not a finite number has no place on the clock, so
     // there is no time-in-zone to report (the aggregator refuses such a slice).
-    if (hr.any((s) => !s.tsMs.isFinite)) return null;
+    var ordered = true;
+    for (var i = 0; i < hr.length; i++) {
+      if (!hr[i].tsMs.isFinite) return null;
+      if (i > 0 && hr[i].tsMs < hr[i - 1].tsMs) ordered = false;
+    }
     // Runs [timeInZoneAggregator] over the sorted stream in one slice: the
     // aggregator holds the cadence rule, the credit bounding and the tail.
     // Ordered by (timestamp, input position). Dart's List.sort is not stable
@@ -196,15 +200,19 @@ class HeartRateZones {
     // order decides which reading is credited for a repeated instant. The
     // aggregator credits rows in the order it is given, so this puts both on the
     // same deterministic one.
+    final sorted = ordered ? hr : _byTimeThenIndex(hr);
+    return timeInZoneAggregator(zoneSet).run(HrStream(
+      Float64List.fromList([for (final s in sorted) s.tsMs]),
+      Float64List.fromList([for (final s in sorted) s.hr]),
+    ));
+  }
+
+  static List<HrSample> _byTimeThenIndex(List<HrSample> hr) {
     final order = List<int>.generate(hr.length, (i) => i)
       ..sort((a, b) {
         final c = hr[a].tsMs.compareTo(hr[b].tsMs);
         return c != 0 ? c : a.compareTo(b);
       });
-    final sorted = [for (final i in order) hr[i]];
-    return timeInZoneAggregator(zoneSet).run(HrStream(
-      Float64List.fromList([for (final s in sorted) s.tsMs]),
-      Float64List.fromList([for (final s in sorted) s.hr]),
-    ));
+    return [for (final i in order) hr[i]];
   }
 }

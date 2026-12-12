@@ -291,24 +291,19 @@ ImmobilityMask immobilityMask(
   // have moved where we were not looking ⇒ undecidable, never asserted rest.
   // The scan therefore keeps going past a gap: stopping there missed measured
   // movement later in the same window and reported it as undecidable.
+  // Prefix counts over the window (i, hi): movement >= threshold, and gaps.
+  final mv = List<int>.filled(n + 1, 0), nanC = List<int>.filled(n + 1, 0);
+  for (var k = 0; k < n; k++) {
+    final d = dAng[k];
+    nanC[k + 1] = nanC[k] + ((!accel[k].valid || d.isNaN) ? 1 : 0);
+    mv[k + 1] =
+        mv[k] + ((accel[k].valid && !d.isNaN && d >= angleThresholdDeg) ? 1 : 0);
+  }
   for (var i = 0; i < n; i++) {
     final hi = math.min(n, i + winSamples);
-    var maxd = 0.0;
-    var gap = !accel[i].valid;
-    for (var k = i + 1; k < hi; k++) {
-      // NaN also when the epoch this second is compared against reaches back
-      // into an unmeasured second, possibly one before `i` — the arm may have
-      // moved there, so it is a gap, not stillness.
-      if (!accel[k].valid || dAng[k].isNaN) {
-        gap = true;
-        continue;
-      }
-      if (dAng[k] > maxd) {
-        maxd = dAng[k];
-        if (maxd >= angleThresholdDeg) break;
-      }
-    }
-    final still = maxd < angleThresholdDeg;
+    final moved = hi > i + 1 && mv[hi] - mv[i + 1] > 0;
+    final gap = !accel[i].valid || (hi > i + 1 && nanC[hi] - nanC[i + 1] > 0);
+    final still = !moved && 0.0 < angleThresholdDeg;
     final fullWindow = hi - i >= winSamples;
     immobile[i] = still && fullWindow && !gap;
     immobileUnknown[i] = still && (!fullWindow || gap);
