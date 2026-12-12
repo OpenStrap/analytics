@@ -505,7 +505,7 @@ _RsaSegmentResult _rsaSegment(
   // peak — not the strongest one below the limit, which would be the spurious
   // in-band structure the 24 br/min cap used to publish.
   final hr = 60 / segBeat;
-  if (pk > segOk) {
+  if (pk >= segOk) {
     return _RsaSegmentResult(
         6, pk * 60.0, pk, _powerAt(ls, pk), segOk * 60, hr);
   }

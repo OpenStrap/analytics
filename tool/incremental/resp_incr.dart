@@ -239,7 +239,7 @@ class RsaWelchState {
       c.atFloor++;
       return;
     }
-    if (pk > segOk) {
+    if (pk >= segOk) {
       c.ambiguous++;
       c.okLo = math.min(c.okLo, segOk * 60);
       c.okHi = math.max(c.okHi, segOk * 60);

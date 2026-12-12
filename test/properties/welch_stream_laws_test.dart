@@ -1110,8 +1110,23 @@ void main() {
         notes.add(m.note ?? '');
       }
       expect(rate, isTrue, reason: 'a rate among the forced nights');
-      expect(notes.any((s) => s.contains('alias')), isTrue,
-          reason: 'a slow-heart night withheld as a possible alias');
+      // A slow heart (NN 1420 ms, alias limit ~12.2 br/min) breathing at
+      // 15 br/min: past its limit, with a flat heart rate to test it
+      // against. Must be absent and say why; a published rate can mention
+      // aliasing too, so the note alone proves nothing.
+      final ((_, _, _, scfg), (_, _, _, sev)) = ops.forced[5];
+      final sn = <double>[], st = <double>[];
+      var clock = _t0;
+      for (var i = 0; i < 900; i++) {
+        final v = (1420 + 30 * math.sin(2 * math.pi * .25 * (clock - _t0) / 1000))
+            .roundToDouble();
+        clock += v;
+        sn.add(v);
+        st.add(clock);
+      }
+      final sm = ops.batch(sn, st, scfg, sev);
+      expect(sm.present, isFalse, reason: 'past the alias limit, withheld');
+      expect(sm.note ?? '', contains('alias'));
       expect(notes.any((s) => s.contains('artifact fraction')), isTrue);
     });
 
