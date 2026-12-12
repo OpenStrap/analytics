@@ -5,6 +5,7 @@
 // degenerate variance), they return null rather than a fabricated value.
 
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 /// Mean, or null if empty.
 double? mean(List<double> xs) {
@@ -109,6 +110,30 @@ List<double> slidingMedians(List<double> xs, int halfWin) {
       _insertSorted(sorted, xs[hi]);
       hi++;
     }
+  }
+  return out;
+}
+
+/// [slidingMedians] over a centered window of [win] samples that skips
+/// NaN / infinite / <=0 samples; 0 where the window holds none.
+List<double> slidingMediansValidOnly(List<double> xs, int win) {
+  final n = xs.length;
+  final out = List<double>.filled(n, 0);
+  final half = win ~/ 2;
+  final sorted = <double>[];
+  bool ok(double x) => x.isFinite && x > 0;
+  var lo = 0, hi = 0;
+  for (var i = 0; i < n; i++) {
+    final nlo = (i - half).clamp(0, n), nhi = (i + half + 1).clamp(0, n);
+    while (lo < nlo) {
+      if (ok(xs[lo])) _removeSorted(sorted, xs[lo]);
+      lo++;
+    }
+    while (hi < nhi) {
+      if (ok(xs[hi])) _insertSorted(sorted, xs[hi]);
+      hi++;
+    }
+    out[i] = sorted.isEmpty ? 0 : (percentileSorted(sorted, 50) ?? 0);
   }
   return out;
 }
@@ -415,7 +440,10 @@ LombScargle? lombScargle(List<double> t, List<double> y, List<double> freqsHz) {
   final n = t.length;
   if (n < 4 || y.length != n || freqsHz.isEmpty) return null;
   final my = mean(y)!;
-  final yc = [for (final v in y) v - my];
+  final yc = Float64List(n);
+  for (var i = 0; i < n; i++) {
+    yc[i] = y[i] - my;
+  }
   var variance = 0.0;
   for (final v in yc) {
     variance += v * v;
@@ -443,7 +471,10 @@ LombScargle? lombScargle(List<double> t, List<double> y, List<double> freqsHz) {
   // On a uniform grid (c, s) advance by a per-point rotation, re-seeded from
   // exact trig every [reseed] steps so recurrence drift stays at rounding.
   final m = freqsHz.length;
-  final dts = [for (final ti in t) ti - t0];
+  final dts = Float64List(n);
+  for (var i = 0; i < n; i++) {
+    dts[i] = t[i] - t0;
+  }
   final step = m > 1 ? freqsHz[1] - freqsHz[0] : 0.0;
   const reseed = 32;
   // Uniform means the recurrence lands on every LABELLED frequency: between
@@ -467,11 +498,16 @@ LombScargle? lombScargle(List<double> t, List<double> y, List<double> freqsHz) {
   // Directly summed, a basis whose RMS is under 1e-9 is every point sitting
   // on a node (even sampling at Nyquist): rounding, not a component.
   final nodeBelow = 1e-18 * n;
-  final c = List<double>.filled(n, 0), s = List<double>.filled(n, 0);
+  final c = Float64List(n), s = Float64List(n);
   // The per-point rotation only exists on a uniform grid.
   final dw = 2 * math.pi * step;
-  final cd = uniform ? [for (final d in dts) math.cos(dw * d)] : const <double>[];
-  final sd = uniform ? [for (final d in dts) math.sin(dw * d)] : const <double>[];
+  final cd = Float64List(uniform ? n : 0), sd = Float64List(uniform ? n : 0);
+  if (uniform) {
+    for (var i = 0; i < n; i++) {
+      cd[i] = math.cos(dw * dts[i]);
+      sd[i] = math.sin(dw * dts[i]);
+    }
+  }
   final out = <LsPoint>[];
   for (var k = 0; k < m; k++) {
     final fHz = freqsHz[k];

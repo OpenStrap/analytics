@@ -207,18 +207,5 @@ HrLedWindow? hrLedSleepWindow(
 
 /// Rolling median over a centered window of [win] samples, treating ≤0 / NaN as
 /// missing (they are skipped, not counted as 0). Output ≤0 marks "still missing".
-List<double> _rollingMedianValidOnly(List<double> xs, int win) {
-  final n = xs.length;
-  final out = List<double>.filled(n, 0);
-  final half = win ~/ 2;
-  for (var i = 0; i < n; i++) {
-    final lo = (i - half).clamp(0, n);
-    final hi = (i + half + 1).clamp(0, n);
-    final buf = <double>[];
-    for (var k = lo; k < hi; k++) {
-      if (xs[k].isFinite && xs[k] > 0) buf.add(xs[k]);
-    }
-    out[i] = buf.isEmpty ? 0 : (median(buf) ?? 0);
-  }
-  return out;
-}
+List<double> _rollingMedianValidOnly(List<double> xs, int win) =>
+    slidingMediansValidOnly(xs, win);

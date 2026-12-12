@@ -753,14 +753,24 @@ class AdvancedSleepStager {
     final seg = _rowsBetween(hr, start, end);
     if (seg.isEmpty) return null;
     const windowS = 300;
-    var t = start;
-    final means = <double>[];
-    while (t < end) {
-      final win = [for (final r in seg) if (r.ts >= t && r.ts < t + windowS) r.bpm];
-      if (win.isNotEmpty) means.add(win.reduce((a, b) => a + b) / win.length);
-      t += windowS;
+    final nw = (end - start + windowS - 1) ~/ windowS;
+    final sum = List<double>.filled(nw, 0);
+    final cnt = List<int>.filled(nw, 0);
+    for (final r in seg) {
+      final i = (r.ts - start) ~/ windowS;
+      if (i < nw) {
+        sum[i] += r.bpm;
+        cnt[i]++;
+      }
     }
-    if (means.isNotEmpty) return means.reduce(math.min).round();
+    double? best;
+    for (var i = 0; i < nw; i++) {
+      if (cnt[i] > 0) {
+        final m = sum[i] / cnt[i];
+        if (best == null || m < best || m.isNaN) best = m;
+      }
+    }
+    if (best != null) return best.round();
     final all = seg.map((r) => r.bpm).reduce((a, b) => a + b) / seg.length;
     return all.round();
   }

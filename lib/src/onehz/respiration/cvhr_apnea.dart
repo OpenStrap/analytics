@@ -264,6 +264,7 @@ class CvhrStream {
   final List<_CvhrContribution> _closed = [];
   final List<double> _rawNn = [], _rawTimes = [];
   final List<double> _grid = [], _smooth = [], _base = [], _exc = [];
+  final _win = _MedianWindow();
   int _n = 0;
   int _openCount = 0;
   double? _first, _last, _openStart;
@@ -478,6 +479,7 @@ class CvhrStream {
     _smooth.clear();
     _base.clear();
     _exc.clear();
+    _win.reset();
     _openCount = 0;
     _openStart = null;
   }
@@ -494,7 +496,7 @@ class CvhrStream {
     final half = (envWindowSec / 2).round();
     while (_base.length + half < _smooth.length) {
       final i = _base.length;
-      final b = _medianAt(_smooth, i, half);
+      final b = _win.at(_smooth, i, half);
       _base.add(b);
       _exc.add(math.max(0.0, _smooth[i] - b));
     }
@@ -1041,6 +1043,51 @@ double _medianAt(List<double> x, int i, int halfWin) {
   final lo = math.max(0, i - halfWin);
   final hi = math.min(x.length - 1, i + halfWin);
   return slidingMedians(x.sublist(lo, hi + 1), hi - lo + 1)[0];
+}
+
+/// Sorted copy of the current median window, moved one step at a time.
+/// Same order and pick as [slidingMedians], so same bits as [_medianAt].
+class _MedianWindow {
+  final _sorted = <double>[];
+  int _lo = 0, _hi = -1; // inclusive; empty when _hi < _lo
+
+  void reset() {
+    _sorted.clear();
+    _lo = 0;
+    _hi = -1;
+  }
+
+  int _find(double v) {
+    var a = 0, b = _sorted.length;
+    while (a < b) {
+      final m = a + (b - a) ~/ 2;
+      if (_sorted[m].compareTo(v) < 0) {
+        a = m + 1;
+      } else {
+        b = m;
+      }
+    }
+    return a;
+  }
+
+  double at(List<double> x, int i, int halfWin) {
+    final lo = math.max(0, i - halfWin);
+    final hi = math.min(x.length - 1, i + halfWin);
+    if (lo < _lo || hi < _hi || lo > _hi + 1) {
+      _sorted.clear();
+      _lo = lo;
+      _hi = lo - 1;
+    }
+    while (_hi < hi) {
+      _hi++;
+      _sorted.insert(_find(x[_hi]), x[_hi]);
+    }
+    while (_lo < lo) {
+      _sorted.removeAt(_find(x[_lo]));
+      _lo++;
+    }
+    return percentileSorted(_sorted, 50)!;
+  }
 }
 
 /// Solve a 3x3 linear system (row-major A, rhs b) via Cramer's rule. Null if

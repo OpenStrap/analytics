@@ -18,6 +18,7 @@
 // Not exported from `onehz.dart`.
 
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import '../util.dart';
 import 'hrv_time.dart' show kNnDiffNoiseShareCeiling;
@@ -170,6 +171,12 @@ List<double>? windowPsd(List<List<double>> diffRuns, List<double> f) {
   const n = 128;
   final p = List<double>.filled(f.length, 0.0);
   var segs = 0;
+  final cs = Float64List(f.length), ss = Float64List(f.length);
+  for (var j = 0; j < f.length; j++) {
+    cs[j] = math.cos(2 * math.pi * f[j]);
+    ss[j] = math.sin(2 * math.pi * f[j]);
+  }
+  final v = Float64List(n);
   for (final r in diffRuns) {
     final x = List<double>.filled(r.length + 1, 0.0);
     for (var i = 0; i < r.length; i++) {
@@ -181,13 +188,16 @@ List<double>? windowPsd(List<List<double>> diffRuns, List<double> f) {
         m += x[s + i];
       }
       m /= n;
+      for (var i = 0; i < n; i++) {
+        v[i] = (x[s + i] - m) * hann128[i];
+      }
       for (var j = 0; j < f.length; j++) {
-        final c = math.cos(2 * math.pi * f[j]), sn = math.sin(2 * math.pi * f[j]);
+        final c = cs[j], sn = ss[j];
         var cr = 1.0, ci = 0.0, re = 0.0, im = 0.0;
         for (var i = 0; i < n; i++) {
-          final v = (x[s + i] - m) * hann128[i];
-          re += v * cr;
-          im += v * ci;
+          final vi = v[i];
+          re += vi * cr;
+          im += vi * ci;
           final t = cr * c - ci * sn;
           ci = cr * sn + ci * c;
           cr = t;
