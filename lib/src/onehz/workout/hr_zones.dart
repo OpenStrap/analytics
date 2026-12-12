@@ -191,7 +191,7 @@ class HeartRateZones {
     var ordered = true;
     for (var i = 0; i < hr.length; i++) {
       if (!hr[i].tsMs.isFinite) return null;
-      if (i > 0 && hr[i].tsMs < hr[i - 1].tsMs) ordered = false;
+      if (i > 0 && hr[i].tsMs.compareTo(hr[i - 1].tsMs) < 0) ordered = false;
     }
     // Runs [timeInZoneAggregator] over the sorted stream in one slice: the
     // aggregator holds the cadence rule, the credit bounding and the tail.

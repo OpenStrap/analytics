@@ -767,7 +767,7 @@ class AdvancedSleepStager {
     for (var i = 0; i < nw; i++) {
       if (cnt[i] > 0) {
         final m = sum[i] / cnt[i];
-        if (best == null || m < best) best = m;
+        if (best == null || m < best || m.isNaN) best = m;
       }
     }
     if (best != null) return best.round();
