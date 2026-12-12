@@ -776,8 +776,8 @@ CardioRowKey _cardioRowKey(
     }
   }
   void number(double value) {
-    final bytes = ByteData(8)..setFloat64(0, value, Endian.little);
-    word(bytes.getUint64(0, Endian.little));
+    _fpScratch.setFloat64(0, value, Endian.little);
+    word(_fpScratch.getUint64(0, Endian.little));
   }
 
   final s = epoch * perEpoch;
@@ -1518,6 +1518,8 @@ CardioStagerResult _abstain(int epochSec) => CardioStagerResult(
       const <bool>[],
       0,
     );
+
+final ByteData _fpScratch = ByteData(8);
 
 /// RMSSD (ms) of cleaned RR beats whose absolute time falls within a ±2.5-min
 /// window centred on epoch [s,t). Returns NaN when too few clean beats.
