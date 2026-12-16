@@ -19,7 +19,8 @@ import 'dart:math';
 double _median(List<double> values) {
   values.sort();
   final mid = values.length ~/ 2;
-  return (values[mid] + values[(values.length - 1) ~/ 2]) / 2;
+  // Halve before adding so two huge middle values cannot overflow to Infinity.
+  return values[mid] / 2 + values[(values.length - 1) ~/ 2] / 2;
 }
 
 Map<String, num> compareSleep(Object? rows, double minimum) {

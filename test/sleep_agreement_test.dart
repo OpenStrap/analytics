@@ -47,4 +47,17 @@ void main() {
     }
     expect(() => compareSleep([], double.nan), throwsFormatException);
   });
+  test('huge deltas keep the medians finite', () {
+    final odd = compareSleep([
+      [0, 1e308, 1e308, 0, 1e308, 0]
+    ], 1);
+    expect(odd['medianSleepDeltaMin'], 1e308);
+    expect(odd['medianResidualDeltaMin'], -1e308);
+    final even = compareSleep([
+      [0, 1e308, 1e308, 0, 1e308, 0],
+      [0, 1e308, 1e308, 0, 1e308, 0]
+    ], 1);
+    expect(even['medianSleepDeltaMin'], 1e308);
+    expect(even['medianAbsoluteSleepDeltaMin'], 1e308);
+  });
 }
