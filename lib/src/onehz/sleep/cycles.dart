@@ -259,7 +259,9 @@ Metric<SleepCyclesResult> sleepCyclesMetric(
   int offsetSec,
 ) {
   final r = detectSleepCycles(rrMs, rrTsMs, onsetSec, offsetSec);
-  if (r.n == 0) {
+  // absent only when no series was built; zero cycles on a real series is a
+  // valid answer (the graph still has its wave).
+  if (r.series.isEmpty) {
     return const Metric<SleepCyclesResult>.absent(
       tier: Tier.estimate,
       inputs_used: ['rr_cleaned'],
