@@ -1048,6 +1048,20 @@ void main() {
       expect(r.series, isNotEmpty);
       expect(r.toJson()['cycle_count'], r.n);
     });
+
+    test('flat RMSSD night (no peaks) → present, series kept, zero cycles', () {
+      const offset = 8 * 3600;
+      final rrMs = <double>[];
+      final rrTsMs = <double>[];
+      for (var t = 0; t < offset; t++) {
+        rrMs.add(900.0 + (t.isEven ? 20.0 : -20.0));
+        rrTsMs.add((t * 1000).toDouble());
+      }
+      final m = sleepCyclesMetric(rrMs, rrTsMs, 0, offset);
+      expect(m.present, isTrue);
+      expect(m.value!.n, 0);
+      expect(m.value!.series, isNotEmpty);
+    });
   });
 }
 
