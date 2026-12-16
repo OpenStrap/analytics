@@ -387,6 +387,14 @@ class Calories {
   // tests in test/onehz/minute_energy_test.dart).
   // ---------------------------------------------------------------------------
 
+  static bool _bodyUsable(WorkoutUserProfile p) =>
+      p.weightKg.isFinite &&
+      p.weightKg > 0 &&
+      p.heightCm.isFinite &&
+      p.heightCm > 0 &&
+      p.age.isFinite &&
+      p.age > 0;
+
   static ({
     CalorieCoeffs coeffs,
     double weightKg,
@@ -396,9 +404,12 @@ class Calories {
     double basalPerMin,
   })? _energyCtx(WorkoutUserProfile profile, double hrmax, double restingHr,
       {double? basalKcalPerMin}) {
-    final weightKg = profile.weightKg > 0 ? profile.weightKg : 70.0;
-    final heightCm = profile.heightCm > 0 ? profile.heightCm : 170.0;
-    final age = profile.age > 0 ? profile.age : 30.0;
+    // A non-positive / non-finite body input is absent: abstain, never price
+    // it as 70 kg / 170 cm / 30 y.
+    if (!_bodyUsable(profile)) return null;
+    final weightKg = profile.weightKg;
+    final heightCm = profile.heightCm;
+    final age = profile.age;
     final flexHr = activeGateHr(hrmax, restingHr);
     if (flexHr == null) return null;
     // An override stands in for the profile's basal rate, which is never
@@ -678,9 +689,10 @@ class Calories {
     double? restingHr,
     double mergeGapCapS = defaultMergeGapCapS,
   }) {
-    final weightKg = profile.weightKg > 0 ? profile.weightKg : 70.0;
-    final heightCm = profile.heightCm > 0 ? profile.heightCm : 170.0;
-    final age = profile.age > 0 ? profile.age : 30.0;
+    final bodyUsable = _bodyUsable(profile);
+    final weightKg = bodyUsable ? profile.weightKg : 70.0;
+    final heightCm = bodyUsable ? profile.heightCm : 170.0;
+    final age = bodyUsable ? profile.age : 30.0;
     final coeffs = resolveCoeffs(profile.sex);
 
     // same caveat as dailyEnergy's usedDefaultHrmax: this only catches
@@ -693,7 +705,8 @@ class Calories {
     // it takes the SAME documented 220/60 fallback and is flagged like any
     // other missing anchor. Anything else here means a NaN gate, and a NaN gate
     // bills every sample of the bout at the active rate.
-    final usedDefaultAnchors = hrmax == null ||
+    final usedDefaultAnchors = !bodyUsable ||
+        hrmax == null ||
         restingHr == null ||
         activeGateHr(hrmax, restingHr) == null;
     final effHRmax = usedDefaultAnchors ? 220.0 : hrmax;
