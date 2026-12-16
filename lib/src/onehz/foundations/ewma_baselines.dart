@@ -247,8 +247,12 @@ class Baselines {
 
     final isYoung = state.nValid < earlyAdaptNights;
 
-    // Hard outlier rejection (only once seeded AND no longer young).
-    if (state.nValid >= minNightsSeed && !isYoung) {
+    // Hard outlier rejection (only once seeded AND no longer young). Lifted
+    // once the baseline is stale: a real level shift or a long gap would
+    // otherwise be rejected forever and the baseline could never re-seed.
+    if (state.nValid >= minNightsSeed &&
+        !isYoung &&
+        state.nightsSinceUpdate <= staleDays) {
       final dev = (value - state.baseline).abs();
       if (dev > hardOutlierK * state.spread) {
         // [nightsSinceUpdate] counts nights the baseline DID NOT MOVE — that is
