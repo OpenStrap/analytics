@@ -63,11 +63,11 @@ Metric<CircadianNp> _referenceCircadianNp(List<double> x, int epochsPerDay,
     {int? m10Epochs, int? l5Epochs}) {
   const inputs = ['activity_or_hr_epochs'];
   final n = x.length;
-  if (epochsPerDay <= 0 || n < epochsPerDay) {
+  if (epochsPerDay <= 0 || n < 2 * epochsPerDay) {
     return const Metric<CircadianNp>.absent(
       tier: Tier.high,
       inputs_used: inputs,
-      note: 'need ≥1 full day of epochs for circadian metrics',
+      note: 'need ≥2 full days of epochs for circadian metrics',
     );
   }
   final mEp = m10Epochs ?? (epochsPerDay * 10 ~/ 24);
@@ -270,7 +270,7 @@ void main() {
 
     test('absent reasons differ', () {
       expect(circadianNpAggregator(4).run(_es([1, 2])).note,
-          contains('≥1 full day'));
+          contains('≥2 full days'));
       expect(circadianNpAggregator(4).run(_es(List.filled(8, 3))).note,
           'no variance in activity series');
     });
@@ -473,6 +473,11 @@ void main() {
             _withStarts(want).map((v) => v is double && v.isNaN ? 'NaN' : v));
       });
     }
+    test('exactly one day abstains (IS would be 1 by construction)', () {
+      final one = [for (var i = 0; i < p; i++) (i * 7 % 11).toDouble()];
+      expect(circadianNonparametric(one, p).present, isFalse);
+      expect(circadianNonparametric([...one, ...one], p).present, isTrue);
+    });
     test('epochsPerDay <= 0 is the absent metric', () {
       for (final bad in [0, -3]) {
         expect(_vals(circadianNonparametric([1, 2, 3], bad)),
