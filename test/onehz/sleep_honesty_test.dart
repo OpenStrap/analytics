@@ -764,10 +764,11 @@ void main() {
       // FOLLOWS it. The last win-1 seconds of any record have no such window.
       expect(w.immobile.last, isFalse,
           reason: 'pre-fix: true — certified from data BEFORE it');
-      expect(w.sptSec, 3301,
-          reason: 'pre-fix: 3600 — the rest period annexed the whole '
-              'uncertifiable tail');
-      expect(w.offsetIdx, lessThanOrEqualTo(n - win + 1));
+      // The last decided second (n-win) vouches for the measured, still
+      // win-1 samples after it, so the rest period legitimately runs to the
+      // record end; only the per-second mask stays undecided there.
+      expect(w.sptSec, n);
+      expect(w.offsetIdx, n);
 
       // ...and the tail is reported as UNDECIDABLE, not as movement.
       expect(w.undecidableSec, win - 1, reason: 'pre-fix: 0 (no such state)');

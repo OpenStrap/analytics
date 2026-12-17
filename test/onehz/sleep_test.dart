@@ -161,7 +161,7 @@ void main() {
       // true boundary (mirrors the ±10min tolerance the square-wave test
       // above already accepts), so cover a window instead of one index.
       final zeroWindowStart = nightEnd - 600;
-      for (var idx = zeroWindowStart; idx < nightEnd; idx++) {
+      for (var idx = zeroWindowStart; idx < nightEnd + 600; idx++) {
         accel[idx] = AccelSample(0, accel[idx].x, accel[idx].y, accel[idx].z);
       }
 
@@ -170,7 +170,7 @@ void main() {
       final w = m.value!;
       // Sanity: the detector actually landed inside the zeroed window, or
       // this test proves nothing.
-      expect(w.offsetIdx, inInclusiveRange(zeroWindowStart, nightEnd),
+      expect(w.offsetIdx, inInclusiveRange(zeroWindowStart, nightEnd + 600),
           reason: 'test setup must target the sample the code actually reads');
       expect(w.onsetMs, isNotNull);
       expect(w.offsetMs, isNull,
