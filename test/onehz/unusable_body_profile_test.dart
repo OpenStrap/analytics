@@ -15,6 +15,8 @@ void main() {
         profile: const WorkoutUserProfile(), hrmax: 190, restingHr: 55);
     expect(r.usedDefaultAnchors, isTrue);
     expect(ok.usedDefaultAnchors, isFalse);
+    // real anchors survive the body fallback
+    expect(r.kcal, closeTo(ok.kcal, 1e-9));
   });
 
   test('dailyEnergy abstains on an unusable body profile', () {

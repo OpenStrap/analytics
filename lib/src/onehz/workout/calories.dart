@@ -705,12 +705,12 @@ class Calories {
     // it takes the SAME documented 220/60 fallback and is flagged like any
     // other missing anchor. Anything else here means a NaN gate, and a NaN gate
     // bills every sample of the bout at the active rate.
-    final usedDefaultAnchors = !bodyUsable ||
-        hrmax == null ||
-        restingHr == null ||
-        activeGateHr(hrmax, restingHr) == null;
-    final effHRmax = usedDefaultAnchors ? 220.0 : hrmax;
-    final effResting = usedDefaultAnchors ? 60.0 : restingHr;
+    final anchorsOk = hrmax != null &&
+        restingHr != null &&
+        activeGateHr(hrmax, restingHr) != null;
+    final usedDefaultAnchors = !bodyUsable || !anchorsOk;
+    final effHRmax = anchorsOk ? hrmax : 220.0;
+    final effResting = anchorsOk ? restingHr : 60.0;
     final activeThreshold = activeGateHr(effHRmax, effResting)!;
 
     final restingRate = restingKcalPerS(coeffs, weightKg, heightCm, age);
