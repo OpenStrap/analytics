@@ -411,6 +411,14 @@ Metric<SleepWindow> vanHeesSleepWindow(
     i = j + 1;
   }
 
+  // immobile[i] certifies stillness over the forward window [i, i+win), so the
+  // last immobile start second vouches for the win-1 seconds after it too.
+  // Without this the block was ~win short and needed ~2*win of real stillness.
+  if (bestStart >= 0) {
+    bestEnd = math.min(n, bestEnd + win - 1);
+    bestLen = bestEnd - bestStart;
+  }
+
   if (bestStart < 0 || bestLen < win) {
     return Metric<SleepWindow>.absent(
       tier: Tier.high,
