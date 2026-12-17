@@ -60,8 +60,8 @@ Map<String, Object?> reproduce(Map<String, dynamic> f) {
   final z=[for(var i=0;i<(f['zones']['count'] as int);i++) HrSample(i*1000.1,120.0)];
   out['zones']=HeartRateZones.timeInZone(z,HeartRateZones.zonesFromMaxHr(190))!.seconds;
   final x=[for(var i=0;i<(f['circadian']['days'] as int)*(f['circadian']['epochs'] as int);i++) 1.1+(i%24)*.13+(i%3)*1e-14];
-  final ci=circadianNonparametric(x,f['circadian']['epochs'] as int).value!;
-  out['circadian']=[ci.interdailyStability,ci.intradailyVariability,ci.m10,ci.l5,ci.m10StartEpoch,ci.l5StartEpoch];
+  final ci=circadianNonparametric(x,f['circadian']['epochs'] as int).value;
+  out['circadian']=ci==null ? null : [ci.interdailyStability,ci.intradailyVariability,ci.m10,ci.l5,ci.m10StartEpoch,ci.l5StartEpoch];
   final ir=irregularBeatScreen([800,900,1000,1100,700,850,900,1000].map((v)=>v.toDouble()).toList(),
     nnTimesMs:[800,1700,2700,3800,14500,15350,16250,17250],minBeats:4).value!;
   out['irregular_gap']=[ir.sd1,ir.pnnPct];

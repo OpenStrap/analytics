@@ -258,7 +258,7 @@ Aggregator<dynamic, EpochSeries, Metric<CircadianNp>> circadianNpAggregator(
   const tooShort = Metric<CircadianNp>.absent(
     tier: Tier.high,
     inputs_used: inputs,
-    note: 'need ≥1 full day of epochs for circadian metrics',
+    note: 'need ≥2 full days of epochs for circadian metrics',
   );
   if (epochsPerDay <= 0) {
     return Count<EpochSeries>().map((_) => tooShort);
@@ -347,7 +347,8 @@ Aggregator<dynamic, EpochSeries, Metric<CircadianNp>> circadianNpAggregator(
     }
   }).map((result) {
     final ((n, stats), (byEpoch, ssDiff)) = result;
-    if (n < p) return tooShort;
+    // one day puts a single sample in every bin, so IS is exactly 1.
+    if (n < 2 * p) return tooShort;
     final grand = stats.sum / n;
     final ssTot = stats.m2;
     if (ssTot == 0) {

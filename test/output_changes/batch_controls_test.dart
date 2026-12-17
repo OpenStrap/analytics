@@ -21,7 +21,7 @@ void main() {
   test('batch circular near-ties retain strict first-winner selection', () {
     // Equal 10-epoch windows on an alternating profile tie at every start.
     // A 5-epoch trough starts at zero, which includes three low epochs.
-    final profile = [for (var i = 0; i < 24; i++) i.isEven ? 1.0 : 2.0];
+    final profile = [for (var i = 0; i < 48; i++) i.isEven ? 1.0 : 2.0];
     final equal = circadianNonparametric(profile, 24).value!;
     expect(equal.m10StartEpoch, 0);
     expect(equal.l5StartEpoch, 0);

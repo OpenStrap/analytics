@@ -54,7 +54,7 @@ class CircadianNp {
 /// Nonparametric circadian metrics over an epoch-binned activity/HR series.
 ///
 /// [x] activity (or HR) per epoch, laid out as consecutive days of exactly
-/// [epochsPerDay] epochs. Needs ≥1 full day for IS/IV; M10/L5 need ≥`m10Epochs`
+/// [epochsPerDay] epochs. Needs ≥2 full days for IS/IV; M10/L5 need ≥`m10Epochs`
 /// epochs. [epochMin] is informational only (epochs are pre-binned).
 Metric<CircadianNp> circadianNonparametric(
   List<double> x,
