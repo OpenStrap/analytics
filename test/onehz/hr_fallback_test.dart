@@ -111,5 +111,28 @@ void main() {
       expect(w, isNotNull);
       expect(w!.onsetSec, afterHole);
     });
+
+    test('off-skin zeros with continuing timestamps do not extend the window', () {
+      final hr = <double>[];
+      final ts = <int>[];
+      var t = 1700000000;
+      void seg(int secs, double bpm) {
+        for (var i = 0; i < secs; i++) {
+          hr.add(bpm);
+          ts.add(t++);
+        }
+      }
+      seg(1800, 75);
+      final onset = t;
+      seg(3 * 3600, 50);
+      final lastValid = t - 1;
+      seg(600, 0); // band off, ts still 1 Hz
+      seg(1800, 75);
+      final w = hrLedSleepWindow(hr, ts,
+          hrBaseline: List<double>.filled(120, 75));
+      expect(w, isNotNull);
+      expect(w!.onsetSec, onset);
+      expect(w.offsetSec, lastValid + 1);
+    });
   });
 }

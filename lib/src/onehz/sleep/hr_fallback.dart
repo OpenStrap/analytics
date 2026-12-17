@@ -86,12 +86,16 @@ HrLedWindow? hrLedSleepWindow(
   if (threshold == null) return null;
 
   // 2. Smoothed HR (rolling median over ~[smoothSec] samples) so a single spike
-  //    or dropout doesn't fragment the dip. Off-skin (≤0) stays off-skin.
+  //    or dropout doesn't fragment the dip.
   final win = smoothSec.round().clamp(1, n);
   final smooth = _rollingMedianValidOnly(hr1hz, win);
 
-  // 3. "Low" mask: valid AND under threshold.
-  bool low(int i) => smooth[i] > 0 && smooth[i] < threshold!;
+  // 3. "Low" mask: the sample itself is valid AND the smoothed HR is under
+  //    threshold. The smoothed series fills dropouts from neighbours (zeros keep
+  //    their 1 Hz timestamps, so no gap check fires), which would bridge holes
+  //    and push run edges ~smoothSec/2 past the last real sample.
+  bool low(int i) =>
+      hr1hz[i].isFinite && hr1hz[i] > 0 && smooth[i] > 0 && smooth[i] < threshold!;
 
   // 4. Longest low run, bridging brief arousals (gap-aware via real timestamps).
   final runs = <({int start, int end, int dur})>[];
