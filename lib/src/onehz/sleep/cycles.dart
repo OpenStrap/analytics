@@ -179,7 +179,9 @@ double? _rmssd(List<double> rr) {
     s += d * d;
     n++;
   }
-  return n >= 1 ? math.sqrt(s / n) : null;
+  // The 10-beat floor must bound the evidence: if the ectopy drop discarded
+  // more than half the pairs, what is left is a biased-low sample.
+  return n * 2 >= rr.length - 1 ? math.sqrt(s / n) : null;
 }
 
 /// Local maxima with z-prominence ≥ [minProm], pruned to ≥ [minDist] apart

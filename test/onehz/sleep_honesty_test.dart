@@ -667,6 +667,37 @@ void main() {
       }
     });
 
+    test('a minute whose ectopy drop leaves one pair is not an RMSSD', () {
+      // 90-min rhythm, but minute 200 holds 10 beats where 8 of 9 steps are
+      // >200 ms. One 190 ms step survived and became that minute's RMSSD
+      // (190 vs ~20 around it), a fake peak. It must read as unobserved.
+      const onset = _t0;
+      const nMin = 480;
+      SleepCyclesResult run(bool spike) {
+        final rnd = math.Random(7);
+        final rr = <double>[], ts = <double>[];
+        for (var s = 0; s < nMin * 60; s++) {
+          final m = s ~/ 60;
+          if (m == 200) {
+            if (spike && s % 60 < 10) {
+              const bad = [1000, 1190, 1500, 1000, 1500, 1000, 1500, 1000, 1500, 1000];
+              rr.add(bad[s % 60].toDouble());
+              ts.add((onset + s) * 1000.0);
+            }
+            continue;
+          }
+          final amp = 20 + 15 * math.sin(2 * math.pi * m / 90);
+          rr.add(1000 + amp * (rnd.nextBool() ? 1 : -1) * 0.7);
+          ts.add((onset + s) * 1000.0);
+        }
+        return detectSleepCycles(rr, ts, onset, onset + nMin * 60);
+      }
+
+      final a = run(false), b = run(true);
+      expect(a.cycles, isNotEmpty);
+      expect(b.series, a.series);
+    });
+
     test('a cycle never spans a long RR hole', () {
       // 8 h with a 90-min RMSSD rhythm, then no RR at all for minutes 100-259
       // (contact loss). Pre-fix the peak before the hole and the peak after it
