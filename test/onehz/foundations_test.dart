@@ -66,6 +66,21 @@ void main() {
           reason: 'both hold branches mean the same thing');
     });
 
+    test('hard-outlier gate lifts once stale so a real level shift re-seeds', () {
+      var s = Baselines.foldHistory(
+          <double?>[for (var i = 0; i < 10; i++) 60.0], cfg)!;
+      final shifted = 60.0 + 6 * cfg.floorSpread;
+      for (var i = 0; i <= Baselines.staleDays; i++) {
+        s = Baselines.update(s, shifted, cfg)!;
+        expect(s.baseline, 60.0);
+      }
+      expect(s.status, BaselineStatus.stale);
+      s = Baselines.update(s, shifted, cfg)!;
+      expect(s.baseline, greaterThan(60.0));
+      expect(s.nightsSinceUpdate, 0);
+      expect(s.status, BaselineStatus.provisional);
+    });
+
     // STAT-10. The spread EWMA is an EWMA of ABSOLUTE DEVIATION, so the
     // deviation has to be measured against the baseline the night ARRIVED at.
     // Measuring against the already-updated baseline shrinks it by exactly
