@@ -1238,6 +1238,21 @@ void _cv06Tests() {
       expect(m.note, contains('$kMinBeatsPerHrvBin beats'));
     });
 
+    test('CV-06 keeps the last beat when the span is an exact multiple of the bin', () {
+      final nn = <double>[];
+      final t = <double>[];
+      for (var i = 0; i <= 5400; i++) {
+        nn.add(1000.0 + (i % 17) * 3);
+        t.add(i * 1000.0); // last beat at exactly 3 * 30 min
+      }
+      final m = nightHrvShape(nn, t);
+      expect(m.present, isTrue);
+      final bins = m.value!.bins;
+      expect(bins.length, 3);
+      expect(bins.fold<int>(0, (a, b) => a + b.nBeats), nn.length);
+      expect(bins.last.nBeats, 1801);
+    });
+
     test('CV-06 does not publish a time-to-max (deliberately cut)', () {
       final n = _syntheticNight(hours: 8, ampMs: (_) => 20.0);
       final j = nightHrvShape(n.nn, n.t).value!.toJson();
