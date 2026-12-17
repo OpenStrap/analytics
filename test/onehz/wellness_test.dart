@@ -194,6 +194,16 @@ void main() {
       expect(np.interdailyStability, closeTo(0.9583, 0.001));
     });
 
+    test('one day of epochs gives no IS/IV (not a fabricated 1.0)', () {
+      final samples = <AdcSample>[];
+      for (var h = 0; h < 24; h++) {
+        samples.add(AdcSample(h * 3.6e6, 2000 + 150 * math.cos(h / 24 * 6.28)));
+      }
+      final m = tempCircadian(samples,
+          deviceFamily: 'gen4', epochMin: 60, tzOffsetResolver: _utc);
+      expect(m.value?.nonparam, isNull);
+    });
+
     test('M10/L5/RA are WITHHELD, not merely null (MT-09)', () {
       final samples = <AdcSample>[];
       for (var i = 0; i < 3 * 24 * 6; i++) {
@@ -263,7 +273,7 @@ void main() {
     test('activity de-masking drops high-motion epochs', () {
       final samples = <AdcSample>[];
       final accel = <AccelSample>[];
-      for (var i = 0; i < 24 * 6; i++) {
+      for (var i = 0; i < 3 * 24 * 6; i++) {
         final tMs = i * 10 * 60 * 1000.0;
         samples.add(AdcSample(tMs, 2000.0 + i % 5));
         // Inject big motion every 3rd epoch.
