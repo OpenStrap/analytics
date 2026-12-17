@@ -412,7 +412,9 @@ CircadianNonparam? _nonparam(
     for (final v in series)
       if (v != null) v
   ];
-  if (present.length < epochsPerDay) return null; // <1 day of epochs
+  // <2 days of epochs: with one day every phase bin holds one epoch, so the
+  // profile equals the series and IS is a fabricated 1.0.
+  if (present.length < 2 * epochsPerDay) return null;
   final nDays = (series.length / epochsPerDay).ceil();
 
   final grand = mean(present)!;
