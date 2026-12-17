@@ -1045,7 +1045,7 @@ void main() {
         red.add(18000 + redPuls);
         ts.add(s.toDouble());
       }
-      final m = relativeOdi(red, ir, ts, dipPct: 3.0);
+      final m = relativeOdi(red, ir, ts, dipPct: 3.0, minAnalyzedHours: 0);
       expect(m.present, isTrue, reason: m.note);
       final v = m.value!;
       expect(v.dipCount, inInclusiveRange(3, 7),
@@ -1057,6 +1057,17 @@ void main() {
       expect(m.note!.toLowerCase(), contains('never an absolute spo₂'));
     });
 
+    test('relativeOdi: one minute of data is absent, not a ~60/h rate', () {
+      final red = <double>[], ir = <double>[], ts = <double>[];
+      for (var s = 0; s < 60; s++) {
+        final w = math.sin(2 * math.pi * 0.3 * s);
+        ir.add(20000 + 50 * w);
+        red.add(18000 + (s >= 40 && s < 50 ? 400 : 60) * w);
+        ts.add(s.toDouble());
+      }
+      expect(relativeOdi(red, ir, ts, dipPct: 3.0).present, isFalse);
+    });
+
     test('relativeOdi: all-NaN ratios → honest absent, not a fabricated 0', () {
       // A perfectly CONSTANT IR channel makes acIr (rolling σ) = 0, so the
       // ratio-of-ratios is 0 for every sample and every relR entry is NaN.
@@ -1065,7 +1076,7 @@ void main() {
       final red = <double>[for (var i = 0; i < n; i++) 18000 + (i % 7) * 3.0];
       final ir = <double>[for (var i = 0; i < n; i++) 20000.0]; // constant
       final ts = <double>[for (var i = 0; i < n; i++) i.toDouble()];
-      final m = relativeOdi(red, ir, ts);
+      final m = relativeOdi(red, ir, ts, minAnalyzedHours: 0);
       expect(m.present, isFalse);
       expect(m.value, isNull);
       expect(m.tier, Tier.relative);
@@ -1101,7 +1112,7 @@ void main() {
         }
         ts.add(s.toDouble());
       }
-      final m = relativeOdi(red, ir, ts, dipPct: 3.0);
+      final m = relativeOdi(red, ir, ts, dipPct: 3.0, minAnalyzedHours: 0);
       expect(m.present, isTrue, reason: m.note);
       final v = m.value!;
       // The dropout window must have been excluded from the ratio series,
@@ -1144,13 +1155,13 @@ void main() {
       final redNoGap = <double>[], irNoGap = <double>[], tsNoGap = <double>[];
       buildSegment(0, math.Random(1), events, redNoGap, irNoGap, tsNoGap);
       buildSegment(300, math.Random(2), events, redNoGap, irNoGap, tsNoGap);
-      final noGap = relativeOdi(redNoGap, irNoGap, tsNoGap, dipPct: 3.0);
+      final noGap = relativeOdi(redNoGap, irNoGap, tsNoGap, dipPct: 3.0, minAnalyzedHours: 0);
       expect(noGap.present, isTrue, reason: noGap.note);
 
       final redGap = <double>[], irGap = <double>[], tsGap = <double>[];
       buildSegment(0, math.Random(1), events, redGap, irGap, tsGap);
       buildSegment(300 + gapSec, math.Random(2), events, redGap, irGap, tsGap);
-      final gapped = relativeOdi(redGap, irGap, tsGap, dipPct: 3.0);
+      final gapped = relativeOdi(redGap, irGap, tsGap, dipPct: 3.0, minAnalyzedHours: 0);
       expect(gapped.present, isTrue, reason: gapped.note);
 
       // Observed hours must equal the summed segment spans (≈ 2 * 300 s),
@@ -1196,7 +1207,7 @@ void main() {
         red.add(30000 + redPuls); // DC baseline jumps ~67% higher
         ts.add(t);
       }
-      final m = relativeOdi(red, ir, ts, dipPct: 3.0);
+      final m = relativeOdi(red, ir, ts, dipPct: 3.0, minAnalyzedHours: 0);
       expect(m.present, isTrue, reason: m.note);
       expect(m.value!.dipCount, 0,
           reason: 'a DC baseline jump across a gap must never be scored as '
@@ -1224,7 +1235,7 @@ void main() {
         red.add(18000 + redPuls);
         ts.add(s.toDouble());
       }
-      final m = relativeOdi(red, ir, ts, dipPct: 3.0);
+      final m = relativeOdi(red, ir, ts, dipPct: 3.0, minAnalyzedHours: 0);
       expect(m.present, isTrue, reason: m.note);
       expect(m.value!.dipCount, inInclusiveRange(3, 7));
       // span is (totalSec-1) seconds (ts runs 0..totalSec-1 inclusive) —
@@ -1341,7 +1352,7 @@ void main() {
       }
 
       // --- relative ODI never emits a % and never crashes ---
-      final odi = relativeOdi(red, ir, ts);
+      final odi = relativeOdi(red, ir, ts, minAnalyzedHours: 0);
       // ignore: avoid_print
       print('REAL relODI: present=${odi.present} '
           'dips=${odi.value?.dipCount} '
