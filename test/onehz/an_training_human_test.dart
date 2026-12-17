@@ -422,6 +422,14 @@ void main() {
       expect(m.value!.maxConsecutiveDifferenceDays, 32);
     });
 
+    test('refuses next-day duplicate onsets instead of charting a 1-day cycle',
+        () {
+      final m = cycleLengthSeries(
+          onsets([1, 27, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28]));
+      expect(m.present, isFalse);
+      expect(m.note, contains('log_has_duplicates:intervals_under_10d=1'));
+    });
+
     test('an interval past the long-interval criterion is a hole, not a bar',
         () {
       // 75 days: under the old 90-day cutoff this was charted and met the

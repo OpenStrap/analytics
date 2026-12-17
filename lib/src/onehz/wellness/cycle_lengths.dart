@@ -51,6 +51,10 @@ const int cycleLengthMinCycles = 12;
 /// the cycle screen, which refuses anything over 60.
 const int cycleLengthImplausibleGapDays = cycleLongIntervalCriterionDays;
 
+/// Below this, an interval is more likely a duplicate onset (day 1 and day 2
+/// logged separately) than a cycle.
+const int cycleLengthImplausiblyShortDays = 10;
+
 class CycleLengthSeries {
   /// Days between consecutive logged onsets, oldest first.
   final List<int> lengthsDays;
@@ -130,6 +134,20 @@ Metric<CycleLengthSeries> cycleLengthSeries(
       inputs_used: inputs,
       note: 'log_has_holes:intervals_over_${implausibleGapDays}d=$unusable — '
           'a missed start and a long interval look identical here. $caveat',
+    );
+  }
+
+  final tooShort =
+      lengths.where((l) => l < cycleLengthImplausiblyShortDays).length;
+  if (tooShort > 0) {
+    // Near-duplicate onsets would chart a 1-day "cycle" and a ~26-day swing
+    // from one logging slip. Refuse like a hole.
+    return Metric<CycleLengthSeries>.absent(
+      tier: Tier.high,
+      inputs_used: inputs,
+      note: 'log_has_duplicates:intervals_under_${cycleLengthImplausiblyShortDays}d'
+          '=$tooShort — onsets this close are a double log, not a cycle. '
+          '$caveat',
     );
   }
 
