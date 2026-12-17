@@ -18,6 +18,9 @@
 //     SD is the whole story for "works for most, awful for a few", and the
 //     count below kappa 0.2 is the population we are trying to serve better.
 //
+//   * Pooled Wake calls by reference sleep stage, so a rise in false wakes
+//     can be traced to Light, Deep or REM even when stage prevalence differs.
+//
 // CAVEAT, and it is a real one: the fixture supplies the dataset's OWN feature
 // extraction (window lengths, artifact handling, sensor), not ours. What this
 // scores is the DECISION LAYER. A change that improves the rules here should
@@ -475,6 +478,23 @@ void _report(String name, List<int> t, List<int> p) {
         '${ppv.toStringAsFixed(1).padLeft(4)}  ');
   }
   stdout.writeln(buf);
+  stdout.writeln('  Wake calls by reference sleep stage (epochs): '
+      '${wakeByStage(cm)}');
+}
+
+/// Rows are reference stages, columns are predictions in [kClasses] order.
+/// Use all epochs of each reference stage as its denominator.
+String wakeByStage(List<List<int>> cm) {
+  final parts = <String>[];
+  for (var i = 1; i < kClasses.length; i++) {
+    final total = cm[i].reduce((a, b) => a + b);
+    final wake = cm[i][0];
+    final rate = total == 0
+        ? 'n/a'
+        : '$wake/$total (${(100 * wake / total).toStringAsFixed(1)}%)';
+    parts.add('${kClasses[i]} $rate');
+  }
+  return parts.join('  ');
 }
 
 double _kappa(List<int> t, List<int> p) {
