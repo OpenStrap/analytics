@@ -162,6 +162,12 @@ before touching the logic it covers:
 
 Each file's header comment has the full usage, flags, and fixture schema.
 
+For a device-to-device duration comparison, pipe paired session summaries into
+[`tool/sleep_agreement.dart`](tool/sleep_agreement.dart). It reports how many
+pairs meet your overlap threshold and separates differences in window length
+from differences in time within each window counted as sleep. Neither device
+is treated as ground truth. The file header includes a synthetic example.
+
 ## If you want to add a metric
 
 Write a function that takes the 1 Hz substrate (or a derived series like an RR stream)
