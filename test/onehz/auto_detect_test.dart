@@ -194,6 +194,21 @@ void main() {
     });
   });
 
+  group('resting HR', () {
+    test('absent resting HR abstains instead of assuming 60', () {
+      final hr = _sharpBout();
+      expect(
+        AutoWorkoutDetector.detect(
+            hrTs: hr.ts, hrBpm: hr.bpm, restingBpm: null, maxBpm: _max),
+        isEmpty,
+      );
+      final m = autoDetectWorkouts(
+          hrTs: hr.ts, hrBpm: hr.bpm, restingBpm: null, maxBpm: _max);
+      expect(m.value, isNull);
+      expect(m.note, 'need_input:resting_hr');
+    });
+  });
+
   group('HRmax', () {
     test('absent ceiling abstains instead of assuming 190', () {
       final hr = _sharpBout();

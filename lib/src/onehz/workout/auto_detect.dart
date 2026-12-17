@@ -183,9 +183,6 @@ class AutoWorkoutDetector {
   /// force (never fabricate an onset that isn't there).
   static const double onsetRiseBpm = 25.0;
 
-  /// Resting-HR fallback when the caller has no nightly RHR.
-  static const int defaultRestingHR = 60;
-
   /// Per-second motion intensity = L2 magnitude of the gravity change vs the
   /// previous record. First row → 0. Empty input → [].
   /// [gravTs]/[gx]/[gy]/[gz] are parallel arrays for building the optional [motion] argument.
@@ -220,7 +217,8 @@ class AutoWorkoutDetector {
   /// Detect candidate sustained-elevated-HR workout windows.
   ///
   /// [hrTs]/[hrBpm] the day's HR samples (parallel, any order; empty → []).
-  /// [restingBpm] nightly resting HR for the day; null → [defaultRestingHR] (60).
+  /// [restingBpm] nightly resting HR for the day; null → [] (the gate
+  /// would sit on an invented anchor).
   /// [maxBpm] the user's HRmax (measured or age-predicted); null → [] (the
   /// %HRR gate cannot be placed without it).
   /// [motion] OPTIONAL continuous motion series for confirmation; null/empty →
@@ -237,14 +235,14 @@ class AutoWorkoutDetector {
     SportClassifier classify = defaultSportClassifier,
   }) {
     final n = hrTs.length;
-    if (n == 0 || maxBpm == null) return const [];
+    if (n == 0 || maxBpm == null || restingBpm == null) return const [];
     final order = List<int>.generate(n, (i) => i)
       ..sort((a, b) => hrTs[a].compareTo(hrTs[b]));
     final ts = [for (final i in order) hrTs[i]];
     final bpm = [for (final i in order) hrBpm[i]];
 
     // %HRR floor (primary), never below the RHR+margin safety floor.
-    final rhr = restingBpm ?? defaultRestingHR;
+    final rhr = restingBpm;
     final hrrFloor = (rhr + hrrFloorFraction * (maxBpm - rhr)).round();
     final floor = math.max(rhr + elevatedMarginBPM, hrrFloor);
 
@@ -516,6 +514,13 @@ Metric<List<DetectedWorkout>> autoDetectWorkouts({
       tier: Tier.estimate,
       inputs_used: [],
       note: 'need_input:hr_max',
+    );
+  }
+  if (restingBpm == null) {
+    return const Metric<List<DetectedWorkout>>.absent(
+      tier: Tier.estimate,
+      inputs_used: [],
+      note: 'need_input:resting_hr',
     );
   }
   final list = AutoWorkoutDetector.detect(
