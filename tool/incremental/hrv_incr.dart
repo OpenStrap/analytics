@@ -345,6 +345,9 @@ class NightShapeState {
   double? _t0;
   int _bin = 0;
   List<double> _nn = [], _t = [];
+  // The bin closed last, kept raw: the final beat can land exactly on the
+  // closing edge, and the one-shot [nightHrvShape] counts it in that bin.
+  List<double> _pn = [], _pt = [];
   int _count = 0;
   double _firstT = 0, _lastT = 0;
   // closed bins by index (holes included): [n, rmssd?, lo?, hi?]
@@ -385,6 +388,8 @@ class NightShapeState {
     _count++;
     while (tm >= _hi(_bin)) {
       sink.add(_binValue(_nn, _t, minBeatsPerBin));
+      _pn = _nn;
+      _pt = _t;
       _nn = [];
       _t = [];
       _bin++;
@@ -406,6 +411,8 @@ class NightShapeState {
       .._bin = _bin
       .._nn = List.of(_nn)
       .._t = List.of(_t)
+      .._pn = _pn
+      .._pt = _pt
       .._count = _count
       .._firstT = _firstT
       .._lastT = _lastT
@@ -433,6 +440,12 @@ class NightShapeState {
             'night spans ${(span / 3600000).toStringAsFixed(1)} h — under three '
             '${binMin.round()}-min bins there is no shape to describe',
       );
+    }
+    // Last beat exactly on the final edge: it opened bin nBins, but belongs
+    // to bin nBins - 1 (closed at the top, as in [nightHrvShape]).
+    if (c._bin == nBins && c.closed.length == nBins) {
+      c.closed[nBins - 1] = _binValue(
+          [...c._pn, ...c._nn], [...c._pt, ...c._t], minBeatsPerBin);
     }
     final bins = <NightHrvBin>[];
     for (var b = 0; b < nBins; b++) {

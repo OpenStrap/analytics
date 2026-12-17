@@ -158,7 +158,10 @@ Metric<NightHrvShape> nightHrvShape(
   for (var b = 0; b < nBins; b++) {
     final hi = t0 + (b + 1) * binMs;
     final start = k;
-    while (k < nnTimesMs.length && nnTimesMs[k] < hi) {
+    // The last bin is closed at the top: when span is an exact multiple of
+    // binMs, the final beat sits exactly on `hi` and `< hi` would drop it.
+    final lastBin = b == nBins - 1;
+    while (k < nnTimesMs.length && (lastBin || nnTimesMs[k] < hi)) {
       k++;
     }
     final n = k - start;
