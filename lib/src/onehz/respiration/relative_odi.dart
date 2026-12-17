@@ -80,6 +80,8 @@ class RelativeOdiResult {
 /// own, so the AC/DC and baseline windows never blend samples across a hole,
 /// and `analyzedHours` sums only the segments' own OBSERVED spans instead of
 /// the raw first-to-last span (which lets a charging break dilute the index).
+/// [minAnalyzedHours] floor on observed time before a per-hour rate is
+/// published; a minute of data with one event would otherwise read ~60/h.
 Metric<RelativeOdiResult> relativeOdi(
   List<double> red,
   List<double> ir,
@@ -89,6 +91,7 @@ Metric<RelativeOdiResult> relativeOdi(
   int baselineSec = 120,
   double dipPct = 3.0,
   double maxGapSec = 30,
+  double minAnalyzedHours = 1.0,
 }) {
   const inputs = ['spo2_red_raw', 'spo2_ir_raw', 'ts'];
   final n = red.length;
@@ -208,11 +211,11 @@ Metric<RelativeOdiResult> relativeOdi(
     }
   }
 
-  if (analyzedHours <= 0) {
+  if (analyzedHours <= 0 || analyzedHours < minAnalyzedHours) {
     return const Metric<RelativeOdiResult>.absent(
       tier: Tier.relative,
       inputs_used: inputs,
-      note: 'no gap-free stretch long enough for a relative-ODI screen',
+      note: 'not enough observed time for a relative-ODI screen',
     );
   }
 
