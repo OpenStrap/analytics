@@ -576,8 +576,8 @@ SleepSegmentation segmentSleep(
       );
     }
   }
-  final onset = _lowerBoundInt(tsSec, chosen.start);
-  final offset = _lowerBoundInt(tsSec, chosen.end);
+  final onset = lowerBoundInt(tsSec, chosen.start);
+  final offset = lowerBoundInt(tsSec, chosen.end);
   final inBed = chosen.end - chosen.start;
   if (inBed <= 0) return SleepSegmentation.absent;
   // The empty-index and 3 h in-bed floors are AUTO-path sanity gates; a forced
@@ -1076,17 +1076,4 @@ SleepStage _sleepStageFor(String label) {
     default:
       return SleepStage.wake;
   }
-}
-
-int _lowerBoundInt(List<int> xs, int target) {
-  var lo = 0, hi = xs.length;
-  while (lo < hi) {
-    final mid = (lo + hi) >> 1;
-    if (xs[mid] < target) {
-      lo = mid + 1;
-    } else {
-      hi = mid;
-    }
-  }
-  return lo;
 }

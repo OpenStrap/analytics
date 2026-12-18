@@ -12,6 +12,8 @@
 // List<int> (1:1 with the 1 Hz arrays, -1 absent) and
 // AdvancedSleepStager.detectSleep's [ts, state] pairs. Same codes.
 
+import '../util.dart' show lowerBoundInt;
+
 const int kBandStateSleep = 2;
 const int kBandStateStill = 1;
 const int kMinBandStateCoveragePct = 80;
@@ -33,16 +35,7 @@ int? bandTrimmedOffsetSec({
   if (endSec <= startSec || tsSec.length != bandState.length) return null;
   bool known(int s) => s >= 0 && s <= 3;
 
-  var lo = 0, hi = tsSec.length;
-  while (lo < hi) {
-    final mid = (lo + hi) >> 1;
-    if (tsSec[mid] < startSec) {
-      lo = mid + 1;
-    } else {
-      hi = mid;
-    }
-  }
-  final first = lo;
+  final first = lowerBoundInt(tsSec, startSec);
 
   var knownSec = 0;
   int? lastSleepSec;
