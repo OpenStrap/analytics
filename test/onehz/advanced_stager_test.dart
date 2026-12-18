@@ -596,5 +596,21 @@ void main() {
                 're-onset after the pre-dawn arousal is dropped');
       });
     }
+    test('detectSleep keeps same-second RR beats in input order (avgHrv matches stageWindow)', () {
+    final d = build(2, 7, 1);
+    // two beats per second, so every second ties; alternating-ish values make
+    // successive differences sensitive to a swap.
+    final rr = <RrTs>[];
+    for (var i = 0; i < d.rr.length; i++) {
+      final t = d.rr[i].ts;
+      rr.add(RrTs(t, 480.0 + (i * 37) % 40));
+      rr.add(RrTs(t, 480.0 + (i * 53 + 11) % 40));
+    }
+    final auto = AdvancedSleepStager.detectSleep(d.grav, d.hr, rr: rr)
+        .reduce((a, b) => (a.end - a.start) >= (b.end - b.start) ? a : b);
+    final forced = AdvancedSleepStager.stageWindow(auto.start, auto.end, d.grav, d.hr, rr: rr);
+    expect(auto.avgHrv, isNotNull);
+    expect(auto.avgHrv, forced.avgHrv);
   });
+});
 }
