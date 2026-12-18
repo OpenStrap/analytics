@@ -23,6 +23,7 @@
 import 'dart:math' as math;
 
 import '../types.dart';
+import '../util.dart' show lowerBoundInt;
 import 'sport.dart';
 
 /// A candidate workout window the user can accept (Save) or reject (dismiss).
@@ -449,7 +450,7 @@ class AutoWorkoutDetector {
   /// No samples strictly inside → can't tell → don't bridge.
   static bool _restBridgeHolds(
       List<int> ts, List<int> bpm, int gapStart, int gapEnd, int bridgeFloor) {
-    var k = _lowerBound(ts, gapStart);
+    var k = lowerBoundInt(ts, gapStart);
     var prev = gapStart;
     var sum = 0, cnt = 0;
     for (; k < ts.length && ts[k] <= gapEnd; k++) {
@@ -462,20 +463,6 @@ class AutoWorkoutDetector {
     }
     if (gapEnd - prev > maxGapS) return false;
     return cnt > 0 && sum / cnt >= bridgeFloor;
-  }
-
-  /// First index with `ts[i] >= x` ([ts] sorted ascending).
-  static int _lowerBound(List<int> ts, int x) {
-    var lo = 0, hi = ts.length;
-    while (lo < hi) {
-      final mid = (lo + hi) >> 1;
-      if (ts[mid] < x) {
-        lo = mid + 1;
-      } else {
-        hi = mid;
-      }
-    }
-    return lo;
   }
 
   /// Closed-interval overlap (touching endpoints count).

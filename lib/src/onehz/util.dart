@@ -24,6 +24,20 @@ int lowerBound(List<double> a, double v) {
   return lo;
 }
 
+/// First index with `a[i] >= v` ([a] ascending).
+int lowerBoundInt(List<int> a, int v) {
+  var lo = 0, hi = a.length;
+  while (lo < hi) {
+    final m = (lo + hi) >> 1;
+    if (a[m] < v) {
+      lo = m + 1;
+    } else {
+      hi = m;
+    }
+  }
+  return lo;
+}
+
 /// Mean, or null if empty.
 double? mean(List<double> xs) {
   if (xs.isEmpty) return null;
