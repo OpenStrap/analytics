@@ -999,4 +999,17 @@ void main() {
       expect(s.toJson()['awakening_min_sec'], kSustainedAwakeningSec);
     });
   });
+
+  test('3 observed minutes in an 8 h window is not a cycle series', () {
+    const onset = _t0;
+    final rr = <double>[], ts = <double>[];
+    for (final m in [30, 60, 90]) {
+      for (var b = 0; b < 70; b++) {
+        rr.add(1000 + (b.isEven ? 20 : -20));
+        ts.add((onset + m * 60 + b) * 1000.0);
+      }
+    }
+    final r = sleepCyclesMetric(rr, ts, onset, onset + 480 * 60);
+    expect(r.present, isFalse);
+  });
 }
