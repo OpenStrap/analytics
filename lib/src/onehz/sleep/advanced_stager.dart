@@ -251,7 +251,14 @@ class AdvancedSleepStager {
     final grav = [...gravity]..sort((a, b) => a.ts.compareTo(b.ts));
     if (grav.length < 2) return const [];
     final hrS = [...hr]..sort((a, b) => a.ts.compareTo(b.ts));
-    final rrS = [...rr]..sort((a, b) => a.ts.compareTo(b.ts));
+    // rr ts is whole seconds so beats tie; List.sort is unstable and would
+    // swap tied beats, breaking successive differences. tie-break on index.
+    final rrIdx = [for (var i = 0; i < rr.length; i++) i]
+      ..sort((a, b) {
+        final c = rr[a].ts.compareTo(rr[b].ts);
+        return c != 0 ? c : a.compareTo(b);
+      });
+    final rrS = [for (final i in rrIdx) rr[i]];
     final respS = [...resp]..sort((a, b) => a.ts.compareTo(b.ts));
 
     final baseline = _hrBaseline(hrS);
