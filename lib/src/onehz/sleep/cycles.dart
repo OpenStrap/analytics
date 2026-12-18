@@ -120,8 +120,10 @@ SleepCyclesResult detectSleepCycles(
     }
     return c != 0 ? s / c : null;
   });
+  // Gate on RAW observed minutes: the smoothing fills ~21 slots per observed
+  // minute, so 3 measured minutes used to clear a floor of 60.
+  if (perMin.whereType<double>().length < 60) return absent;
   final vals = sm.whereType<double>().toList();
-  if (vals.length < 60) return absent;
 
   // ── z-score ────────────────────────────────────────────────────────────────
   final mean = vals.reduce((a, b) => a + b) / vals.length;
