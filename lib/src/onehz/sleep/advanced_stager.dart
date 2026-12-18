@@ -1193,7 +1193,7 @@ class AdvancedSleepStager {
     final finite = [for (final v in values) if (v.isFinite) v];
     if (finite.isEmpty) return null;
     finite.sort();
-    return _percentileSorted(finite, pct);
+    return percentileSorted(finite, pct);
   }
 
   static bool _isCardiacSparse(List<_EpochFeatures> sleepFeats) {
@@ -1977,18 +1977,6 @@ class AdvancedSleepStager {
       sumSq += d * d;
     }
     return math.sqrt(sumSq / (nn.length - 1));
-  }
-
-  /// numpy-style linear-interp percentile of an ALREADY-SORTED list.
-  static double _percentileSorted(List<double> sortedValues, double pct) {
-    final n = sortedValues.length;
-    if (n == 0) return 0;
-    if (n == 1) return sortedValues[0];
-    final position = (pct / 100.0) * (n - 1);
-    final lower = position.toInt();
-    final upper = math.min(lower + 1, n - 1);
-    final frac = position - lower;
-    return sortedValues[lower] + frac * (sortedValues[upper] - sortedValues[lower]);
   }
 
   static double _clampD(double x, double lo, double hi) =>
