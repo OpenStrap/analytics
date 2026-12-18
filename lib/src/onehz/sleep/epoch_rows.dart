@@ -280,7 +280,7 @@ class EpochRows {
     _hr.removeWhere((h) => h.tsMs < oldest);
     // 61 s more: carry from a dropped sample can still reach a live window.
     _accel.removeWhere((a) => a.tsMs < oldest - 61000);
-    final drop = _lower(_rt, oldest.toDouble());
+    final drop = lowerBound(_rt, oldest.toDouble());
     if (drop > 0) {
       _rr.removeRange(0, drop);
       _rt.removeRange(0, drop);
@@ -321,19 +321,6 @@ class EpochRows {
     }
     if (prev != null) carry(_newest! ~/ 1000);
     return out;
-  }
-
-  static int _lower(List<double> times, double value) {
-    var a = 0, b = times.length;
-    while (a < b) {
-      final m = (a + b) >> 1;
-      if (times[m] < value) {
-        a = m + 1;
-      } else {
-        b = m;
-      }
-    }
-    return a;
   }
 
   static int _sampleLower<T>(
@@ -429,7 +416,7 @@ class EpochRows {
           _hr[i].hr
     ];
     final low = start - 135000.0, high = start + 165000.0;
-    final rb = _lower(_rt, low), re = _lower(_rt, high + 0.001);
+    final rb = lowerBound(_rt, low), re = lowerBound(_rt, high + 0.001);
     CardioRowKey? key;
     if (_cache != null) {
       var hash = 0xcbf29ce484222325;
