@@ -34,6 +34,7 @@
 
 import 'dart:math' as math;
 import '../types.dart';
+import '../foundations/rr_correction_kernel.dart' show lowerBound;
 import '../util.dart';
 import '../../aggregate/json_support.dart';
 
@@ -1057,19 +1058,6 @@ class _MedianWindow {
     _hi = -1;
   }
 
-  int _find(double v) {
-    var a = 0, b = _sorted.length;
-    while (a < b) {
-      final m = a + (b - a) ~/ 2;
-      if (_sorted[m].compareTo(v) < 0) {
-        a = m + 1;
-      } else {
-        b = m;
-      }
-    }
-    return a;
-  }
-
   double at(List<double> x, int i, int halfWin) {
     final lo = math.max(0, i - halfWin);
     final hi = math.min(x.length - 1, i + halfWin);
@@ -1080,10 +1068,10 @@ class _MedianWindow {
     }
     while (_hi < hi) {
       _hi++;
-      _sorted.insert(_find(x[_hi]), x[_hi]);
+      _sorted.insert(lowerBound(_sorted, x[_hi]), x[_hi]);
     }
     while (_lo < lo) {
-      _sorted.removeAt(_find(x[_lo]));
+      _sorted.removeAt(lowerBound(_sorted, x[_lo]));
       _lo++;
     }
     return percentileSorted(_sorted, 50)!;

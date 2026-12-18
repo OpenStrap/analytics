@@ -6,6 +6,7 @@
 
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'foundations/rr_correction_kernel.dart' show lowerBound;
 
 /// Mean, or null if empty.
 double? mean(List<double> xs) {
@@ -93,7 +94,7 @@ List<double> slidingMedians(List<double> xs, int halfWin) {
   var hi = math.min(n, halfWin + 1); // exclusive
   final sorted = <double>[];
   for (var i = lo; i < hi; i++) {
-    _insertSorted(sorted, xs[i]);
+    sorted.insert(lowerBound(sorted, xs[i]), xs[i]);
   }
   final out = List<double>.filled(n, 0);
   for (var j = 0; j < n; j++) {
@@ -103,11 +104,11 @@ List<double> slidingMedians(List<double> xs, int halfWin) {
     final nextLo = math.max(0, j + 1 - halfWin);
     final nextHi = math.min(n, j + 1 + halfWin + 1); // exclusive
     while (lo < nextLo) {
-      _removeSorted(sorted, xs[lo]);
+      sorted.removeAt(lowerBound(sorted, xs[lo]));
       lo++;
     }
     while (hi < nextHi) {
-      _insertSorted(sorted, xs[hi]);
+      sorted.insert(lowerBound(sorted, xs[hi]), xs[hi]);
       hi++;
     }
   }
@@ -126,46 +127,16 @@ List<double> slidingMediansValidOnly(List<double> xs, int win) {
   for (var i = 0; i < n; i++) {
     final nlo = (i - half).clamp(0, n), nhi = (i + half + 1).clamp(0, n);
     while (lo < nlo) {
-      if (ok(xs[lo])) _removeSorted(sorted, xs[lo]);
+      if (ok(xs[lo])) sorted.removeAt(lowerBound(sorted, xs[lo]));
       lo++;
     }
     while (hi < nhi) {
-      if (ok(xs[hi])) _insertSorted(sorted, xs[hi]);
+      if (ok(xs[hi])) sorted.insert(lowerBound(sorted, xs[hi]), xs[hi]);
       hi++;
     }
     out[i] = sorted.isEmpty ? 0 : (percentileSorted(sorted, 50) ?? 0);
   }
   return out;
-}
-
-void _insertSorted(List<double> sorted, double value) {
-  var lo = 0;
-  var hi = sorted.length;
-  while (lo < hi) {
-    final mid = lo + (hi - lo) ~/ 2;
-    if (sorted[mid].compareTo(value) < 0) {
-      lo = mid + 1;
-    } else {
-      hi = mid;
-    }
-  }
-  sorted.insert(lo, value);
-}
-
-void _removeSorted(List<double> sorted, double value) {
-  var lo = 0;
-  var hi = sorted.length;
-  while (lo < hi) {
-    final mid = lo + (hi - lo) ~/ 2;
-    if (sorted[mid].compareTo(value) < 0) {
-      lo = mid + 1;
-    } else {
-      hi = mid;
-    }
-  }
-  // [value] is known to be in the active window. A compare-equal duplicate is
-  // interchangeable for percentile arithmetic, including NaN and signed zero.
-  sorted.removeAt(lo);
 }
 
 /// Median absolute deviation, scaled to be a consistent estimator of σ for
