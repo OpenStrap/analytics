@@ -47,6 +47,7 @@ List<DoubleColumn> _cases(int seed) {
   return [
     _c([]),
     _c([800]),
+    _c([800, 800, 800, 800, 790, 780, 780, 780, 780, 780, 790, 790, 800]), // ties
     _c(_walk(r, 7)), // short for every l
     _c(_walk(r, 14)),
     for (var i = 0; i < 4; i++) _c(_walk(r, r.intIn(15, 120))),
@@ -97,6 +98,11 @@ void main() {
         expect(_same(runSliced(a, b, [0, 0, 30, 50]), want), isTrue);
       });
     }
+  });
+
+  test('equal successive RR is not an AC anchor', () {
+    final rr = <double>[800, 800, 800, 800, 790, 780, 780, 780, 780, 780];
+    expect(accelerationCapacity(rr).value!.anchors, 2);
   });
 
   test('persistable: a mid-stream checkpoint resumes to the one-pass result', () {

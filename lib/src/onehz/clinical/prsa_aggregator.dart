@@ -40,7 +40,8 @@ class _PrsaWindows extends Aggregator<_PrsaState, DoubleColumn, _PrsaState> {
       final prev = x[s + l - 1];
       if (prev <= 0) continue;
       final cur = x[s + l];
-      if ((cur - prev > 0) != deceleration) continue;
+      final delta = cur - prev;
+      if (delta == 0 || (delta > 0) != deceleration) continue;
       if ((cur / prev - 1).abs() > cap) continue;
       state.anchors++;
       for (var k = 0; k < 2 * l; k++) {

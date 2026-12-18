@@ -158,8 +158,8 @@ Metric<PrsaResult> _prsa(
     final prev = nnMs[i - 1];
     if (prev <= 0) continue;
     final delta = nnMs[i] - prev;
-    final isDecel = delta > 0;
-    if (isDecel != deceleration) continue;
+    // equal RR is neither an AC nor a DC anchor (Bauer 2006: RR(i) < RR(i-1))
+    if (delta == 0 || (delta > 0) != deceleration) continue;
     final ratio = (nnMs[i] / prev - 1).abs();
     if (ratio > anchorRatioCap) continue;
     anchors.add(i);
