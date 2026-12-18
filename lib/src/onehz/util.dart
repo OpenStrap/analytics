@@ -6,7 +6,23 @@
 
 import 'dart:math' as math;
 import 'dart:typed_data';
-import 'foundations/rr_correction_kernel.dart' show lowerBound;
+
+/// First index whose element is not less than [v] under `compareTo` — the same
+/// total order `List<double>.sort()` uses (-0.0 < 0.0, NaN last), so a window
+/// kept in this order matches the one a per-beat sort produced.
+int lowerBound(List<double> a, double v) {
+  var lo = 0;
+  var hi = a.length;
+  while (lo < hi) {
+    final m = (lo + hi) >> 1;
+    if (a[m].compareTo(v) < 0) {
+      lo = m + 1;
+    } else {
+      hi = m;
+    }
+  }
+  return lo;
+}
 
 /// Mean, or null if empty.
 double? mean(List<double> xs) {

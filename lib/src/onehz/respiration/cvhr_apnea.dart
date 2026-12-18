@@ -34,7 +34,6 @@
 
 import 'dart:math' as math;
 import '../types.dart';
-import '../foundations/rr_correction_kernel.dart' show lowerBound;
 import '../util.dart';
 import '../../aggregate/json_support.dart';
 
