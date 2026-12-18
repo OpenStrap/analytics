@@ -819,15 +819,7 @@ CardioRowKey _cardioRowKey(
     final mid = (s + t) ~/ 2;
     final centre = accel[mid].tsMs;
     final low = centre - 150000.0, high = centre + 150000.0;
-    var a = 0, b = rrTs.length;
-    while (a < b) {
-      final m = (a + b) >> 1;
-      if (rrTs[m] < low) {
-        a = m + 1;
-      } else {
-        b = m;
-      }
-    }
+    final a = lowerBound(rrTs, low);
     var count = 0;
     for (var i = a; i < rrTs.length && rrTs[i] <= high; i++) {
       number(rrTs[i]);
@@ -1616,15 +1608,7 @@ double _windowSdnn(List<double> rrMs, List<double> rrTsMs,
   // strictly greater than lo. `rr_ts_ms` is `rec_ts * 1000`, so beats TIE on
   // the second boundary; dropping the tied beats at a window edge changes
   // RMSSD / SDNN / LF-HF and with them the REM and deep epoch counts, silently.
-  var a = 0, b = rrTsMs.length;
-  while (a < b) {
-    final m = (a + b) >> 1;
-    if (rrTsMs[m] < lo) {
-      a = m + 1;
-    } else {
-      b = m;
-    }
-  }
+  final a = lowerBound(rrTsMs, lo);
   final beats = <double>[];
   final tsSec = <double>[];
   final seam = <bool>[];

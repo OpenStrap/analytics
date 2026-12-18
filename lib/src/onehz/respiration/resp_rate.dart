@@ -455,8 +455,8 @@ class _RsaSegmentResult {
 
 _RsaSegmentResult _rsaSegment(
     List<double> tSec, List<double> nnMs, double start, double segSec) {
-  final lo = _lowerBound(tSec, start);
-  final hi = _lowerBound(tSec, start + segSec);
+  final lo = lowerBound(tSec, start);
+  final hi = lowerBound(tSec, start + segSec);
   final k = hi - lo;
   // A sub-window has to be BOTH time-complete and beat-dense: a dropout in
   // the middle leaves few beats spanning the full 5 minutes, and its
@@ -1188,20 +1188,6 @@ Metric<FusedResp> fuseRespRate(
 double _confToVar(double conf) {
   final c = conf.clamp(0.05, 1.0);
   return 1.0 / (c * c);
-}
-
-/// First index of [a] whose value is >= [v]. [a] must be non-decreasing.
-int _lowerBound(List<double> a, double v) {
-  var lo = 0, hi = a.length;
-  while (lo < hi) {
-    final m = (lo + hi) >> 1;
-    if (a[m] < v) {
-      lo = m + 1;
-    } else {
-      hi = m;
-    }
-  }
-  return lo;
 }
 
 /// Power at (or nearest to) a given frequency in a Lomb-Scargle spectrum.
