@@ -936,7 +936,7 @@ List<double> _epochGRefMedians(
   var hi = math.min(n, firstEpoch * perEpoch + perEpoch + halfWin);
   final sorted = <double>[];
   for (var i = lo; i < hi; i++) {
-    _insertEpochSorted(sorted, mag[i]);
+    sorted.insert(lowerBound(sorted, mag[i]), mag[i]);
   }
 
   final out = List<double>.filled(rows, 1.0);
@@ -948,43 +948,15 @@ List<double> _epochGRefMedians(
     final nextLo = math.max(0, epoch * perEpoch - halfWin);
     final nextHi = math.min(n, epoch * perEpoch + perEpoch + halfWin);
     while (lo < nextLo) {
-      _removeEpochSorted(sorted, mag[lo]);
+      sorted.removeAt(lowerBound(sorted, mag[lo]));
       lo++;
     }
     while (hi < nextHi) {
-      _insertEpochSorted(sorted, mag[hi]);
+      sorted.insert(lowerBound(sorted, mag[hi]), mag[hi]);
       hi++;
     }
   }
   return out;
-}
-
-void _insertEpochSorted(List<double> sorted, double value) {
-  var lo = 0;
-  var hi = sorted.length;
-  while (lo < hi) {
-    final mid = lo + (hi - lo) ~/ 2;
-    if (sorted[mid].compareTo(value) < 0) {
-      lo = mid + 1;
-    } else {
-      hi = mid;
-    }
-  }
-  sorted.insert(lo, value);
-}
-
-void _removeEpochSorted(List<double> sorted, double value) {
-  var lo = 0;
-  var hi = sorted.length;
-  while (lo < hi) {
-    final mid = lo + (hi - lo) ~/ 2;
-    if (sorted[mid].compareTo(value) < 0) {
-      lo = mid + 1;
-    } else {
-      hi = mid;
-    }
-  }
-  sorted.removeAt(lo);
 }
 
 /// The staging DECISION layer: per-epoch features → stages + deep flags.
