@@ -933,8 +933,8 @@ void main() {
       // report: "Walking calories are not counted"). MT-05 established the
       // 1 Hz accel cannot fill that gap. MEASURED CADENCE can: it is the one
       // gait signal the platform actually has (the 100 Hz pedometer), and
-      // CADENCE-Adults publishes the cadence↔MET line for exactly this
-      // region. Minutes the HR gate refuses are billed from cadence instead —
+      // Moore et al. 2021 fit a cadence↔MET equation for exactly this
+      // region (CADENCE-Adults sets its 100 spm floor). Minutes the HR gate refuses are billed from cadence instead —
       // never both, and never from a cadence nobody measured.
       const profile =
           WorkoutUserProfile(weightKg: 80, heightCm: 180, age: 30, sex: 'male');

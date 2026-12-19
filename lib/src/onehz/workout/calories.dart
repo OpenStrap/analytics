@@ -311,10 +311,12 @@ class Calories {
   /// steps/min for 3/4/5/6 METs. Those are cut-points for CLASSIFYING an
   /// intensity (at least moderate, at least vigorous), not a fitted cadence-to-
   /// MET line; read as one they price 120 spm at 5.0 METs where the fitted
-  /// equation gives 4.26. The range is kept: null below 100 spm (the study's
-  /// own moderate floor, the boundary [activeHRRFraction] holds on the HR
-  /// side, ACSM moderate) and CLAMPED at 130 spm, above which is running,
-  /// which drives HR over the flex gate and bills there.
+  /// equation gives 4.26. The range is kept: null below 100 spm (the
+  /// CADENCE-Adults moderate floor, the boundary [activeHRRFraction] holds on
+  /// the HR side, ACSM moderate) and CLAMPED at 130 spm, the existing upper
+  /// end of this function. Faster gait (brisk walking or running) usually
+  /// drives HR over the flex gate and bills there instead; when it does not,
+  /// it is priced as 130 spm.
   static double? metFromCadenceSpm(double cadenceSpm) {
     if (!cadenceSpm.isFinite || cadenceSpm < 100.0) return null;
     final c = cadenceSpm > 130.0 ? 130.0 : cadenceSpm;
@@ -329,8 +331,8 @@ class Calories {
   /// floor because Keytel has no fitted data there, so a walk at 95 bpm
   /// added ZERO active kcal for its whole duration. Cadence is the one signal
   /// here that measures walking (MT-05 showed the 1 Hz accel cannot), and
-  /// CADENCE-Adults prices it: a minute the HR gate refuses, whose cadence is
-  /// at/above the study's own moderate floor, bills (MET − 1) basal-minutes
+  /// Moore et al. 2021 price it: a minute the HR gate refuses, whose cadence
+  /// is at/above the CADENCE-Adults moderate floor, bills (MET − 1) basal-minutes
   /// of surplus via [metFromCadenceSpm]. A minute the HR gate accepts bills
   /// by HR alone — HR sees intensity cadence cannot, and a minute is never
   /// billed twice. The `walking` component of the result is that surplus,
@@ -582,8 +584,8 @@ class Calories {
   /// Returns null under the same anchor gate as [dailyEnergy].
   /// [basalKcalPerMin] retains a checkpoint's pricing basis for both HR and
   /// walking surplus; otherwise the profile determines the basal rate.
-  // Keytel et al. 2005 active energy, Mifflin-St Jeor 1990 basal energy and Tudor-
-  // Locke et al. 2019 cadence METs, as in dailyEnergy(). Shared minute bills
+  // Keytel et al. 2005 active energy, Mifflin-St Jeor 1990 basal energy and Moore
+  // et al. 2021 cadence METs, as in dailyEnergy(). Shared minute bills
   // preserve bill order and separate HR/walking accumulation; hourly output sums
   // covered records without extrapolation.
   static MinuteEnergyPricer? minuteEnergyPricer({
@@ -602,8 +604,8 @@ class Calories {
   /// Assembles previously priced minute bills without evaluating HR or cadence.
   /// Intended for keyed incremental callers that retain the exact bills and
   /// replace only changed minutes. Walking is already included in active.
-  // Keytel et al. 2005 active energy, Mifflin-St Jeor 1990 basal energy and Tudor-
-  // Locke et al. 2019 cadence METs, as in dailyEnergy(). Shared minute bills
+  // Keytel et al. 2005 active energy, Mifflin-St Jeor 1990 basal energy and Moore
+  // et al. 2021 cadence METs, as in dailyEnergy(). Shared minute bills
   // preserve bill order and separate HR/walking accumulation; hourly output sums
   // covered records without extrapolation.
   static MinuteEnergySeries assembleMinuteEnergySeries(
@@ -659,8 +661,8 @@ class Calories {
   /// zero. The bucket is `floor((minute + minuteOffset) / 60)`: with index
   /// minutes that is "hours since the series start"; with epoch minutes pass
   /// the local UTC offset in minutes (e.g. 330) to bucket by local hour.
-  // Keytel et al. 2005 active energy, Mifflin-St Jeor 1990 basal energy and Tudor-
-  // Locke et al. 2019 cadence METs, as in dailyEnergy(). Shared minute bills
+  // Keytel et al. 2005 active energy, Mifflin-St Jeor 1990 basal energy and Moore
+  // et al. 2021 cadence METs, as in dailyEnergy(). Shared minute bills
   // preserve bill order and separate HR/walking accumulation; hourly output sums
   // covered records without extrapolation.
   static List<HourlyEnergy> hourlyRollup(
