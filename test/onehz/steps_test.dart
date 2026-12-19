@@ -944,8 +944,8 @@ void main() {
 
       test('metFromCadenceSpm follows the published equation', () {
         // Moore 2021 simple cadence equation, VO2 = 1.811 + 0.02014·C +
-        // 7.427e-4·C² ml/kg/min, as METs at 3.5. Clamped at 130 spm — 140 spm
-        // is running, and running bills by HR.
+        // 7.427e-4·C² ml/kg/min, as METs at 3.5. Clamped at 130 spm, this
+        // function's upper end: 140 spm prices as 130.
         double moore(double c) => (1.811 + 0.02014 * c + 7.427e-4 * c * c) / 3.5;
         expect(Calories.metFromCadenceSpm(100), closeTo(3.214, 1e-3));
         expect(Calories.metFromCadenceSpm(110), closeTo(3.718, 1e-3));

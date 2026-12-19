@@ -118,6 +118,20 @@ class IncrementalMinuteMetrics {
       state._hrActiveTotal += active;
       state._walkingTotal += walking;
     }
+    // Bills priced from cadence carry the equation that priced them. A
+    // checkpoint saved under another cadence equation would mix old and new
+    // walking prices on an unchanged sync, so it is refused and the caller
+    // rebuilds. One saved before this tag existed is refused only if it holds
+    // a cadence-priced minute; otherwise nothing in it depends on the equation.
+    final pricing = json['cadencePricing'];
+    if (pricing != null && pricing != _cadencePricing) {
+      throw const FormatException('Cadence pricing changed; rebuild');
+    }
+    if (pricing == null &&
+        state._bills.values
+            .any((b) => b.source == MinuteEnergySource.cadence)) {
+      throw const FormatException('Cadence pricing changed; rebuild');
+    }
     if (state._processedMinutes < state._bills.length ||
         (state._parameters == null && state._bills.isNotEmpty) ||
         (summedTrimp - state._trimpTotal).abs() >
@@ -346,9 +360,14 @@ class IncrementalMinuteMetrics {
               ));
   }
 
+  /// Names the cadence equation behind cadence-priced bills
+  /// ([Calories.metFromCadenceSpm]). Change it whenever that equation changes.
+  static const String _cadencePricing = 'moore2021';
+
   Map<String, dynamic> toJson() => {
         'version': 1,
         'type': 'IncrementalMinuteMetrics',
+        'cadencePricing': _cadencePricing,
         'processedMinutes': _processedMinutes,
         'parameters': _parameters == null
             ? null
