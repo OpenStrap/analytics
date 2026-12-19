@@ -942,15 +942,17 @@ void main() {
       final basalPerMin =
           Calories.mifflinBmrKcalDay(80, 180, 30, 'male') / 1440.0;
 
-      test('metFromCadenceSpm follows the published anchors', () {
-        // Tudor-Locke 2019: heuristic thresholds 100/110/120/130 steps/min
-        // for 3/4/5/6 METs. Linear between anchors, clamped at the ends of
-        // the fitted range — 140 spm is running, and running bills by HR.
-        expect(Calories.metFromCadenceSpm(100), closeTo(3.0, 1e-9));
-        expect(Calories.metFromCadenceSpm(110), closeTo(4.0, 1e-9));
-        expect(Calories.metFromCadenceSpm(120), closeTo(5.0, 1e-9));
-        expect(Calories.metFromCadenceSpm(130), closeTo(6.0, 1e-9));
-        expect(Calories.metFromCadenceSpm(140), closeTo(6.0, 1e-9));
+      test('metFromCadenceSpm follows the published equation', () {
+        // Moore 2021 simple cadence equation, VO2 = 1.811 + 0.02014·C +
+        // 7.427e-4·C² ml/kg/min, as METs at 3.5. Clamped at 130 spm — 140 spm
+        // is running, and running bills by HR.
+        double moore(double c) => (1.811 + 0.02014 * c + 7.427e-4 * c * c) / 3.5;
+        expect(Calories.metFromCadenceSpm(100), closeTo(3.214, 1e-3));
+        expect(Calories.metFromCadenceSpm(110), closeTo(3.718, 1e-3));
+        expect(Calories.metFromCadenceSpm(120), closeTo(4.263, 1e-3));
+        expect(Calories.metFromCadenceSpm(130), closeTo(4.852, 1e-3));
+        expect(Calories.metFromCadenceSpm(115), closeTo(moore(115), 1e-12));
+        expect(Calories.metFromCadenceSpm(140), closeTo(moore(130), 1e-12));
         expect(Calories.metFromCadenceSpm(99.9), isNull,
             reason: 'below the moderate floor the study does not price it');
         expect(Calories.metFromCadenceSpm(double.nan), isNull);
@@ -969,8 +971,10 @@ void main() {
             hrmax: hrmax,
             restingHr: rhr,
             cadenceSpmPerMin: cad)!;
-        // 4 METs → surplus (4−1)·basal per minute, 60 minutes.
-        expect(with_.walking, closeTo(60 * 3 * basalPerMin, 0.5));
+        // 110 spm = 3.718 METs (Moore 2021) → surplus (MET − 1)·basal per
+        // minute, 60 minutes.
+        final met110 = Calories.metFromCadenceSpm(110)!;
+        expect(with_.walking, closeTo(60 * (met110 - 1) * basalPerMin, 0.5));
         expect(with_.active, closeTo(with_.walking, 1e-9),
             reason: 'no HR-billed minutes in this hour');
         expect(with_.total, closeTo(with_.basal + with_.active, 1e-6));
@@ -1012,7 +1016,8 @@ void main() {
             hrmax: hrmax,
             restingHr: rhr,
             cadenceSpmPerMin: List<double?>.filled(30, 105.0))!;
-        expect(e.walking, closeTo(30 * 2.5 * basalPerMin, 0.5)); // 3.5 METs
+        final met105 = Calories.metFromCadenceSpm(105)!; // 3.461 METs
+        expect(e.walking, closeTo(30 * (met105 - 1) * basalPerMin, 0.5));
       });
 
       test('a misaligned cadence series is a caller bug, said out loud', () {

@@ -64,9 +64,9 @@ void main() {
           cadenceSpm: cadence, restingHr: 54, maxHr: 186, profile: profile);
       // Mifflin: (10*80 + 6.25*180 - 5*30 + 5)/1440 = 89/72.
       const basal = 89 / 72;
-      // 110 spm is 4 METs; Keytel male at 150 bpm is
+      // 110 spm is 3.718 METs (Moore 2021); Keytel male at 150 bpm is
       // (-55.0969 + .6309*150 + .1988*80 + .2017*30)/4.184 kcal/min.
-      const walking = 3 * basal;
+      final walking = (Calories.metFromCadenceSpm(110)! - 1) * basal;
       const active = 61.4931 / 4.184 - basal;
       final bills = restored.toJson()['bills'] as List;
       expect(bills[2]['source'], 'cadence');

@@ -17,21 +17,23 @@ const _rhr = 54.0; // gate = 54 + 0.40 * (186 - 54) = 106.8 bpm
 
 // Captured from dailyEnergy at 7fe67a7 (before minuteEnergy existed), over
 // `energyDay()` with hrmax 186 / restingHr 54 / dayMinutes 1440.
-// (total, active, basal, walking)
+// (total, active, basal, walking). The cadence=true entries price walking
+// minutes with Moore 2021's cadence equation; cadence=false entries never
+// reach it.
 const _golden = <String, (double, double, double, double)>{
   'male false': (8251.412972070117, 6460.162972070118, 1791.25, 0.0),
   'male true': (
-    8854.354873246793,
-    7063.104873246794,
+    8741.540863661015,
+    6950.2908636610155,
     1791.25,
-    602.9419011766767
+    490.1278915908977
   ),
   'female false': (5546.635132551552, 4258.885132551552, 1287.75, 0.0),
   'female true': (
-    5980.096923613808,
-    4692.346923613808,
+    5898.993648892753,
+    4611.243648892753,
     1287.75,
-    433.4617910622563
+    352.35851634120155
   ),
   'nonbinary false': (
     6563.416347695368,
@@ -40,15 +42,15 @@ const _golden = <String, (double, double, double, double)>{
     0.0
   ),
   'nonbinary true': (
-    7086.877631194254,
-    5531.752631194254,
+    6988.934917080041,
+    5433.809917080041,
     1555.1249999999998,
-    523.4612834988859
+    425.51856938467205
   ),
 };
 // First 700 minutes, dayMinutes 900, male, with cadence.
 const _goldenPartial =
-    (4497.553602919252, 3378.0223529192513, 1119.53125, 311.26779559338775);
+    (4440.042994721686, 3320.5117447216862, 1119.53125, 253.75718739582277);
 
 void main() {
   final day = energyDay();
@@ -206,9 +208,9 @@ void main() {
     });
 
     test('cadence on a sub-flex minute bills walking surplus', () {
-      final m = run([80.0], cad: [120.0]).minutes.single; // 5 METs
+      final m = run([80.0], cad: [120.0]).minutes.single; // 4.263 METs
       expect(m.source, MinuteEnergySource.cadence);
-      expect(m.walking, (5.0 - 1.0) * basal);
+      expect(m.walking, (Calories.metFromCadenceSpm(120)! - 1.0) * basal);
       expect(m.active, m.walking);
       expect(m.total, basal + m.walking!);
     });
@@ -229,7 +231,8 @@ void main() {
     test('cadence with no HR is still measured gait (same as dailyEnergy)', () {
       final m = run([0.0], cad: [110.0]).minutes.single;
       expect(m.source, MinuteEnergySource.cadence);
-      expect(m.walking, (4.0 - 1.0) * basal); // 110 spm = 4 METs
+      // 110 spm = 3.718 METs (Moore 2021).
+      expect(m.walking, (Calories.metFromCadenceSpm(110)! - 1.0) * basal);
     });
 
     test('minute carries its epoch minute when given, else its index', () {

@@ -298,17 +298,27 @@ class Calories {
   /// METs for a measured walking cadence, or null when the cadence carries no
   /// honest MET.
   ///
-  /// Tudor-Locke et al. 2019 (CADENCE-Adults, Int J Behav Nutr Phys Act 16:8):
-  /// heuristic cadence thresholds of 100, 110, 120 and 130 steps/min
-  /// correspond to 3, 4, 5 and 6 METs in adults. Linear between the anchors;
-  /// CLAMPED at both ends of the fitted range rather than extrapolated —
-  /// below 100 spm is under the study's own moderate floor (the same boundary
-  /// [activeHRRFraction] holds on the HR side, ACSM moderate), and above
-  /// 130 spm is running, which drives HR over the flex gate and bills there.
+  /// Moore et al. 2021, "Development of a Cadence-based Metabolic Equation for
+  /// Walking" (Med Sci Sports Exerc 53(1):165-173; n = 235 adults, 21-84 y,
+  /// level treadmill walking): the simple cadence-only equation
+  ///   VO2 (ml/kg/min) = 1.811 + 0.02014·C + 7.427e-4·C²
+  /// fitted at normal walking speeds, read as METs at 3.5 ml/kg/min. It was
+  /// 23-35 % more accurate than the ACSM speed equation, with 0.6-0.8 MET less
+  /// bias.
+  ///
+  /// It replaces a line drawn through Tudor-Locke et al. 2019 (CADENCE-Adults,
+  /// Int J Behav Nutr Phys Act 16:8) heuristic thresholds of 100/110/120/130
+  /// steps/min for 3/4/5/6 METs. Those are cut-points for CLASSIFYING an
+  /// intensity (at least moderate, at least vigorous), not a fitted cadence-to-
+  /// MET line; read as one they price 120 spm at 5.0 METs where the fitted
+  /// equation gives 4.26. The range is kept: null below 100 spm (the study's
+  /// own moderate floor, the boundary [activeHRRFraction] holds on the HR
+  /// side, ACSM moderate) and CLAMPED at 130 spm, above which is running,
+  /// which drives HR over the flex gate and bills there.
   static double? metFromCadenceSpm(double cadenceSpm) {
     if (!cadenceSpm.isFinite || cadenceSpm < 100.0) return null;
-    final met = 3.0 + (cadenceSpm - 100.0) * 0.1;
-    return met > 6.0 ? 6.0 : met;
+    final c = cadenceSpm > 130.0 ? 130.0 : cadenceSpm;
+    return (1.811 + 0.02014 * c + 7.427e-4 * c * c) / 3.5;
   }
 
   /// [cadenceSpmPerMin], when given, must be index-aligned with [hrPerMin]
