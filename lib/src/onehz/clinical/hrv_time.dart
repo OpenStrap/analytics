@@ -1118,14 +1118,29 @@ List<List<double>> _cleanWindowRuns(List<double> rr, List<double> ts,
   for (var i = 0; i < nn.length; i++) {
     var keep = true;
     if (nn.length > radius) {
-      final lo = math.max(0, i - radius);
-      final hi = math.min(nn.length - 1, i + radius);
-      final neighbors = <double>[];
-      for (var j = lo; j <= hi; j++) {
-        if (j != i) neighbors.add(nn[j]);
+      if (i >= 2 && i + 2 < nn.length) {
+        // Interior beat: exactly four neighbours (radius 2), all in [300, 2000]
+        // after the range filter. Their median is the mean of the middle two,
+        // which are the larger pair minimum and the smaller pair maximum;
+        // computed as percentileSorted interpolates, so the result is
+        // bit-identical to median(neighbors) without a list and a sort.
+        final a = nn[i - 2], b = nn[i - 1], c = nn[i + 1], d = nn[i + 2];
+        final left = math.max(math.min(a, b), math.min(c, d));
+        final right = math.min(math.max(a, b), math.max(c, d));
+        final low = math.min(left, right);
+        final high = math.max(left, right);
+        final med = low + (high - low) * 0.5;
+        keep = (nn[i] - med).abs() / med <= threshold;
+      } else {
+        final lo = math.max(0, i - radius);
+        final hi = math.min(nn.length - 1, i + radius);
+        final neighbors = <double>[];
+        for (var j = lo; j <= hi; j++) {
+          if (j != i) neighbors.add(nn[j]);
+        }
+        final med = neighbors.length < 2 ? null : median(neighbors);
+        if (med != null && med > 0) keep = (nn[i] - med).abs() / med <= threshold;
       }
-      final med = neighbors.length < 2 ? null : median(neighbors);
-      if (med != null && med > 0) keep = (nn[i] - med).abs() / med <= threshold;
     }
     if (!keep) {
       if (run.isNotEmpty) {
