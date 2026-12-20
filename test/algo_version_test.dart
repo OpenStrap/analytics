@@ -21,7 +21,7 @@ void main() {
     const since = {
       'found.core': 3,
       'hrv.freq': 3,
-      'sleep.stage': 3,
+      'sleep.stage': 4, // 4: staging reads sub-second RR beat times
       'night.rhythm': 3,
     };
     expect({for (final g in kAnalyticsGroupRegistry.groups)

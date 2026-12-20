@@ -92,9 +92,22 @@ class GravTs {
 
 /// RR interval: [ts] unix seconds, [rrMs].
 class RrTs {
+  /// Beat-end time in whole epoch seconds. Window membership (`ts >= start`)
+  /// and anything that keys on seconds reads this.
   final int ts;
   final double rrMs;
-  const RrTs(this.ts, this.rrMs);
+
+  /// The same beat-end time at its native sub-second resolution (epoch ms),
+  /// when the caller has it. Beat-timing features (the RMSSD seam test, the
+  /// Lomb-Scargle LF/HF in `cardioStager`) read [tsMs]; rounding a ~1 s beat
+  /// series to whole seconds puts up to +/-500 ms of jitter on every beat time,
+  /// which leaks power out of the band a spectral feature measures. Null when
+  /// only whole seconds were supplied.
+  final double? _tsMs;
+  const RrTs(this.ts, this.rrMs, {double? tsMs}) : _tsMs = tsMs;
+
+  /// [_tsMs] when given, else `ts * 1000` (the previous behaviour).
+  double get tsMs => _tsMs ?? ts * 1000.0;
 }
 
 /// Raw respiration ADC sample: [ts] unix seconds.
@@ -255,7 +268,7 @@ class AdvancedSleepStager {
     // swap tied beats, breaking successive differences. tie-break on index.
     final rrIdx = [for (var i = 0; i < rr.length; i++) i]
       ..sort((a, b) {
-        final c = rr[a].ts.compareTo(rr[b].ts);
+        final c = rr[a].tsMs.compareTo(rr[b].tsMs);
         return c != 0 ? c : a.compareTo(b);
       });
     final rrS = [for (final i in rrIdx) rr[i]];
@@ -785,7 +798,7 @@ class AdvancedSleepStager {
   static double? _sessionAvgHRV(int start, int end, List<RrTs> rr) {
     if (start <= 0 || end <= start || rr.isEmpty) return null;
     final rrMs = <double>[for (final r in rr) r.rrMs];
-    final rrTsMs = <double>[for (final r in rr) r.ts * 1000.0];
+    final rrTsMs = <double>[for (final r in rr) r.tsMs];
     final metric = sleepSessionWindowedRmssd(
       rrMs,
       rrTsMs,
@@ -1446,7 +1459,7 @@ class AdvancedSleepStager {
 
     final rSeg = [for (final r in rr) if (r.ts >= start && r.ts < end) r];
     final rrMs = [for (final r in rSeg) r.rrMs];
-    final rrTsMs = [for (final r in rSeg) r.ts * 1000.0];
+    final rrTsMs = [for (final r in rSeg) r.tsMs];
 
     // Everything not staged below stays 'unobserved' — no stage, no wake.
     final perSec = List<String>.filled(span, 'unobserved');
