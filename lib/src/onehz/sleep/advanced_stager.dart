@@ -1615,7 +1615,9 @@ class AdvancedSleepStager {
   static const List<String> _v2StageNames = ['deep', 'rem', 'light', 'awake'];
   static const int _v2PadLo = 330;
   static const int _v2PadHi = 390;
-  static const double _v2DeepGateThresh = 0.20;
+  // Deep is eligible in the night's flattest ~25 % of 11-min HR windows.
+  // 0.20 -> 0.25 with the 2026-12 recipe refresh (see [_v2StageEpochs]).
+  static const double _v2DeepGateThresh = 0.25;
   static const double _v2DeepGateSlope = 5.0;
   static const double _v2JerkFloorMoveMult = 38.0;
   static const double _v2JerkFloorGateMult = 55.0;
@@ -1624,22 +1626,69 @@ class AdvancedSleepStager {
 
   static Map<String, double> _v2BaseLogPrior() => {
         'light': math.log(0.50),
-        'deep': math.log(0.18),
+        'deep': math.log(0.15),
         'rem': math.log(0.22),
         'awake': math.log(0.10),
       };
 
-  // Transition matrix (from → to). EXACT.
+  // Transition matrix (from → to), per 30 s epoch. A priori, not fitted.
+  //
+  // The awake row has NO direct move into deep or REM: descent from waking
+  // runs through N1/N2 (AASM scoring manual; Carskadon & Dement, "Normal
+  // human sleep: an overview", Principles and Practice of Sleep Medicine).
+  // The freed mass stays on awake→awake, so a real awakening spans several
+  // epochs instead of flickering back to sleep after one. A zero is floored
+  // to 1e-9 before the log in [_v2Viterbi] (≈ -20.7), so it is a strong prior
+  // a decisive emission can still cross, never -infinity in the lattice.
   static const Map<String, Map<String, double>> _v2Transition = {
-    'deep': {'deep': 0.90, 'rem': 0.005, 'light': 0.09, 'awake': 0.005},
+    'deep': {'deep': 0.86, 'rem': 0.007, 'light': 0.126, 'awake': 0.007},
     'rem': {'deep': 0.005, 'rem': 0.88, 'light': 0.10, 'awake': 0.015},
     'light': {'deep': 0.06, 'rem': 0.06, 'light': 0.85, 'awake': 0.03},
-    'awake': {'deep': 0.01, 'rem': 0.02, 'light': 0.27, 'awake': 0.70},
+    'awake': {'deep': 0.0, 'rem': 0.0, 'light': 0.10, 'awake': 0.90},
   };
 
+  /// REM suppression at sleep onset, in log-odds on the REM emission
+  /// (e^-3 ≈ 0.05: strong, never a veto). ESTIMATE.
+  static const double _v2RemLatencyPenalty = 3.0;
+
+  /// Minutes after sleep ONSET over which [_v2RemLatencyPenalty] fades
+  /// linearly to 0. First-REM latency is a fixed interval (~70-100 min in
+  /// healthy adults; Ohayon et al. 2004, Sleep 27(7):1255-1273), not a share
+  /// of how long the night is, so the guard is measured in minutes from onset
+  /// and stops short of that range. ESTIMATE.
+  static const double _v2RemLatencyMinutes = 60.0;
+
+  /// Consecutive non-wake epochs (10 × 30 s = 5 min) that mark sleep onset
+  /// for the REM-latency guard.
+  static const int _v2OnsetEpochs = 10;
+
+  static double _v2RemLatencyGuard(double minutesSinceOnset) =>
+      _v2RemLatencyPenalty *
+      math.min(1.0, math.max(0.0, 1.0 - minutesSinceOnset / _v2RemLatencyMinutes));
+
+  /// Index of the first epoch of the first run of [_v2OnsetEpochs]
+  /// consecutive non-'awake' labels, or null when the night never sustains
+  /// sleep that long.
+  static int? _v2SustainedOnset(List<String> labels) {
+    var run = 0;
+    for (var i = 0; i < labels.length; i++) {
+      if (labels[i] == 'awake') {
+        run = 0;
+        continue;
+      }
+      run++;
+      if (run >= _v2OnsetEpochs) return i - _v2OnsetEpochs + 1;
+    }
+    return null;
+  }
+
+  // Soft sleep-cycle prior on the log-emissions, [c] = fraction of the
+  // session: deep weighted toward the first part of the night, REM rising
+  // toward morning. The REM-latency part lives in [_v2RemLatencyGuard] and is
+  // applied in minutes from detected onset, not as a fraction of the night.
   static Map<String, double> _v2CyclePrior(double c) => {
         'deep': 1.2 * math.max(0, 1 - c / 0.55),
-        'rem': 1.0 * c - (c < 0.12 ? 3.0 : 0.0),
+        'rem': 1.0 * c,
         'light': 0.0,
         'awake': 0.0,
       };
@@ -1902,11 +1951,19 @@ class AdvancedSleepStager {
       final zhvv = zhv(f.hrVar);
       final zmvv = zmv(f.moveFrac);
       final gate = _v2DeepGateSlope * math.max(0, fpct(f.hrFlat11) - _v2DeepGateThresh);
+      // A raised HR on a wrist that did not move this epoch is how REM and
+      // brief autonomic arousals look, not waking (wrist scoring calls
+      // immobility sleep: Cole et al. 1992, Sleep 15(5):461-469). On such an
+      // epoch keep only the wake-SUPPRESSING half of the cardiac term; motion
+      // and the jerk gate still drive wake wherever the wrist moved.
+      final quiet = f.moveFrac <= 0 && f.jerkMax <= f.jerkScale * _v2JerkFloorGateMult;
+      final cardioWake0 = 0.8 * zhvv + 0.4 * zhrv;
+      final cardioWake = quiet ? math.min(0.0, cardioWake0) : cardioWake0;
       final em = <String, double>{
-        'deep': -1.4 * zhvv - 0.2 * zhrv - 0.3 * zmvv - gate + base['deep']!,
+        'deep': -1.1 * zhvv - 0.5 * zmvv - gate + base['deep']!,
         'rem': 0.6 * zhvv - 0.6 * zmvv + 0.4 * zhrv + base['rem']!,
         'light': base['light']!,
-        'awake': 1.0 * zmvv + 0.8 * zhvv + 0.4 * zhrv + base['awake']!,
+        'awake': 1.0 * zmvv + cardioWake + base['awake']!,
       };
       final pr = _v2CyclePrior(f.clock);
       for (final s in _v2StageNames) {
@@ -1922,6 +1979,18 @@ class AdvancedSleepStager {
       }
       seq.add(em);
     }
+    // Two passes: the REM-latency guard is measured from sleep onset, which
+    // is itself a staging output. Pass 1 decodes without the guard only to
+    // find onset; pass 2 adds the guard against minutes since that onset and
+    // decodes again. Emissions are built once and reused. No sustained sleep
+    // run → the origin is the first epoch, i.e. the window start.
+    final provisional = _v2Viterbi(seq);
+    final onsetIdx = _v2SustainedOnset(provisional) ?? 0;
+    final originSec = feats[onsetIdx].start;
+    for (var i = 0; i < feats.length; i++) {
+      final minutes = (feats[i].start - originSec) / 60.0;
+      seq[i]['rem'] = seq[i]['rem']! - _v2RemLatencyGuard(minutes);
+    }
     return _v2Viterbi(seq);
   }
 
@@ -1929,7 +1998,10 @@ class AdvancedSleepStager {
     if (emSeq.isEmpty) return const [];
     final logT = {
       for (final from in _v2StageNames)
-        from: {for (final to in _v2StageNames) to: math.log(_v2Transition[from]![to]!)}
+        from: {
+          for (final to in _v2StageNames)
+            to: math.log(math.max(_v2Transition[from]![to]!, 1e-9))
+        }
     };
     var v = Map<String, double>.from(emSeq[0]);
     final back = <Map<String, String>>[];
@@ -2091,3 +2163,11 @@ class _V2Epoch {
     required this.jerkScale,
   });
 }
+
+/// Test hook: the V2 REM-latency guard at [minutesSinceOnset].
+double v2RemLatencyGuardForTest(double minutesSinceOnset) =>
+    AdvancedSleepStager._v2RemLatencyGuard(minutesSinceOnset);
+
+/// Test hook: the V2 sustained-onset finder over per-epoch labels.
+int? v2SustainedOnsetForTest(List<String> labels) =>
+    AdvancedSleepStager._v2SustainedOnset(labels);

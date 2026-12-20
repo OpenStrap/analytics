@@ -25,7 +25,8 @@ export 'van_hees.dart';
 export 'nap.dart';
 export 'segment.dart';
 export 'hr_fallback.dart';
-export 'advanced_stager.dart';
+export 'advanced_stager.dart'
+    hide v2RemLatencyGuardForTest, v2SustainedOnsetForTest;
 export 'band_offset.dart';
 export 'hypnogram.dart';
 export 'sri.dart';
