@@ -137,7 +137,7 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
   GroupDecl(
     id: 'sleep.stage',
     kind: GroupKind.algorithm,
-    counter: 4, // 4: staging reads sub-second RR beat times
+    counter: 5, // 5: StagingMethod.v2 refresh (onset REM guard, wake->deep/REM floor, quiet-wrist clamp)
     members: ['segmentSleep', 'stageMinuteRanges', 'cardioStager'],
     api: [
       'resetCardioObservations',
