@@ -510,7 +510,7 @@ SleepSegmentation segmentSleep(
   final rr = <RrTs>[
     for (var i = 0; i < math.min(rrMs.length, rrTsMs.length); i++)
       if (rrMs[i].isFinite && rrMs[i] > 0)
-        RrTs((rrTsMs[i] / 1000.0).round(), rrMs[i])
+        RrTs((rrTsMs[i] / 1000.0).round(), rrMs[i], tsMs: rrTsMs[i])
   ];
 
   _SleepGroup? chosen;
