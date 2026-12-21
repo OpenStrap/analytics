@@ -27,6 +27,30 @@ void main() {
         restingHr: 54, maxHr: 186, profile: profile, force: true);
     expect(forced.minutes!.basalKcalPerMin, basal - 1);
   });
+  // why: a checkpoint priced under an older cadence equation must not be
+  // restored, or an unchanged sync would keep its old walking prices next to
+  // new ones. One with no cadence-priced minute stays restorable.
+  test('checkpoint from another cadence equation is refused', () {
+    final profile = energyProfiles['male']!;
+    final walked = IncrementalMinuteMetrics();
+    walked.sync([0, 1], [60, 60],
+        cadenceSpm: [110, 110], restingHr: 54, maxHr: 186, profile: profile);
+    final saved = checkpoint(walked.toJson());
+    expect(saved['cadencePricing'], 'moore2021');
+    expect(() => IncrementalMinuteMetrics.fromJson(saved), returnsNormally);
+    final old = Map<String, dynamic>.of(saved)..remove('cadencePricing');
+    expect(() => IncrementalMinuteMetrics.fromJson(old),
+        throwsA(isA<FormatException>()));
+    final other = Map<String, dynamic>.of(saved)..['cadencePricing'] = 'x';
+    expect(() => IncrementalMinuteMetrics.fromJson(other),
+        throwsA(isA<FormatException>()));
+
+    final hrOnly = IncrementalMinuteMetrics();
+    hrOnly.sync([0, 1], [150, 150],
+        restingHr: 54, maxHr: 186, profile: profile);
+    final plain = checkpoint(hrOnly.toJson())..remove('cadencePricing');
+    expect(() => IncrementalMinuteMetrics.fromJson(plain), returnsNormally);
+  });
   // why: restored bills and appended HR/walking surplus must share the
   // reported basal, even if the current calculator would choose another rate.
   // proves: CLAIM(restored-minute-pricing)
@@ -64,9 +88,9 @@ void main() {
           cadenceSpm: cadence, restingHr: 54, maxHr: 186, profile: profile);
       // Mifflin: (10*80 + 6.25*180 - 5*30 + 5)/1440 = 89/72.
       const basal = 89 / 72;
-      // 110 spm is 4 METs; Keytel male at 150 bpm is
+      // 110 spm is 3.718 METs (Moore 2021); Keytel male at 150 bpm is
       // (-55.0969 + .6309*150 + .1988*80 + .2017*30)/4.184 kcal/min.
-      const walking = 3 * basal;
+      final walking = (Calories.metFromCadenceSpm(110)! - 1) * basal;
       const active = 61.4931 / 4.184 - basal;
       final bills = restored.toJson()['bills'] as List;
       expect(bills[2]['source'], 'cadence');
