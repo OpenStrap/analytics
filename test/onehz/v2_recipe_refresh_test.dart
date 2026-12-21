@@ -19,7 +19,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:openstrap_analytics/onehz.dart';
 import 'package:openstrap_analytics/src/onehz/sleep/advanced_stager.dart'
-    show v2RemLatencyGuardForTest, v2SustainedOnsetForTest;
+    show v2QuietWristForTest, v2RemLatencyGuardForTest, v2SustainedOnsetForTest;
 
 void main() {
   group('v2 REM-latency guard', () {
@@ -53,6 +53,54 @@ void main() {
     test('no sustained sleep gives null', () {
       expect(v2SustainedOnsetForTest(List.filled(30, 'awake')), isNull);
       expect(v2SustainedOnsetForTest(List.filled(9, 'light')), isNull);
+    });
+    test('a gap between epochs breaks the run', () {
+      // 12 contiguous non-wake labels, but epochs 0-5 and 6-11 are an
+      // hour apart, so neither side is 10 contiguous epochs.
+      final labels = List.filled(12, 'light');
+      final starts = [
+        for (var i = 0; i < 6; i++) i * 30,
+        for (var i = 0; i < 6; i++) 3600 + i * 30,
+      ];
+      expect(v2SustainedOnsetForTest(labels), 0);
+      expect(v2SustainedOnsetForTest(labels, starts), isNull);
+    });
+    test('the run restarts after a gap and can still qualify', () {
+      final labels = List.filled(13, 'light');
+      final starts = [
+        for (var i = 0; i < 3; i++) i * 30,
+        for (var i = 0; i < 10; i++) 3600 + i * 30,
+      ];
+      expect(v2SustainedOnsetForTest(labels, starts), 3);
+    });
+  });
+
+  group('v2 quiet wrist', () {
+    test('still wrist with full gravity coverage is quiet', () {
+      expect(
+          v2QuietWristForTest(
+              gravSec: 30, moveFrac: 0, jerkMax: 0, jerkScale: 1),
+          isTrue);
+    });
+    test('missing motion data is not stillness', () {
+      expect(
+          v2QuietWristForTest(
+              gravSec: 0, moveFrac: 0, jerkMax: 0, jerkScale: 1),
+          isFalse);
+      expect(
+          v2QuietWristForTest(
+              gravSec: 14, moveFrac: 0, jerkMax: 0, jerkScale: 1),
+          isFalse);
+      expect(
+          v2QuietWristForTest(
+              gravSec: 15, moveFrac: 0, jerkMax: 0, jerkScale: 1),
+          isTrue);
+    });
+    test('any movement is not quiet', () {
+      expect(
+          v2QuietWristForTest(
+              gravSec: 30, moveFrac: 0.1, jerkMax: 0, jerkScale: 1),
+          isFalse);
     });
   });
 

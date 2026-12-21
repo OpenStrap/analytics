@@ -26,7 +26,7 @@ export 'nap.dart';
 export 'segment.dart';
 export 'hr_fallback.dart';
 export 'advanced_stager.dart'
-    hide v2RemLatencyGuardForTest, v2SustainedOnsetForTest;
+    hide v2QuietWristForTest, v2RemLatencyGuardForTest, v2SustainedOnsetForTest;
 export 'band_offset.dart';
 export 'hypnogram.dart';
 export 'sri.dart';

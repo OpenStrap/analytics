@@ -1633,8 +1633,8 @@ class AdvancedSleepStager {
 
   // Transition matrix (from → to), per 30 s epoch. A priori, not fitted.
   //
-  // The awake row has NO direct move into deep or REM: descent from waking
-  // runs through N1/N2 (AASM scoring manual; Carskadon & Dement, "Normal
+  // The awake row strongly penalises a direct move into deep or REM:
+  // descent from waking runs through N1/N2 (AASM scoring manual; Carskadon & Dement, "Normal
   // human sleep: an overview", Principles and Practice of Sleep Medicine).
   // The freed mass stays on awake→awake, so a real awakening spans several
   // epochs instead of flickering back to sleep after one. A zero is floored
@@ -1662,19 +1662,50 @@ class AdvancedSleepStager {
   /// for the REM-latency guard.
   static const int _v2OnsetEpochs = 10;
 
+  /// V2 epoch length in seconds.
+  static const int _v2EpochSec = 30;
+
+  /// Seconds of gravity an epoch needs (of [_v2EpochSec]) before "the wrist
+  /// did not move" is read from it. Below this, zero jerks mean missing
+  /// motion data, not stillness, so the quiet-wrist clamp does not apply.
+  /// ESTIMATE.
+  static const int _v2QuietMinGravSec = 15;
+
+  /// True when an epoch shows a wrist that did not move: enough gravity to
+  /// see movement ([_v2QuietMinGravSec]), no above-threshold jerk, and no
+  /// jerk past the motion gate.
+  static bool _v2QuietWrist({
+    required int gravSec,
+    required double moveFrac,
+    required double jerkMax,
+    required double jerkScale,
+  }) =>
+      gravSec >= _v2QuietMinGravSec &&
+      moveFrac <= 0 &&
+      jerkMax <= jerkScale * _v2JerkFloorGateMult;
+
   static double _v2RemLatencyGuard(double minutesSinceOnset) =>
       _v2RemLatencyPenalty *
       math.min(1.0, math.max(0.0, 1.0 - minutesSinceOnset / _v2RemLatencyMinutes));
 
   /// Index of the first epoch of the first run of [_v2OnsetEpochs]
   /// consecutive non-'awake' labels, or null when the night never sustains
-  /// sleep that long.
-  static int? _v2SustainedOnset(List<String> labels) {
+  /// sleep that long. [starts] are the epochs' start seconds: an epoch with
+  /// no HR and no gravity is left out of the feature list, so two labels that
+  /// sit next to each other in [labels] can be minutes apart. A run only
+  /// counts while each epoch starts exactly one epoch after the last, so a
+  /// gap never stitches two short runs into an onset.
+  static int? _v2SustainedOnset(List<String> labels, [List<int>? starts]) {
     var run = 0;
     for (var i = 0; i < labels.length; i++) {
       if (labels[i] == 'awake') {
         run = 0;
         continue;
+      }
+      if (run > 0 &&
+          starts != null &&
+          starts[i] - starts[i - 1] != _v2EpochSec) {
+        run = 0;
       }
       run++;
       if (run >= _v2OnsetEpochs) return i - _v2OnsetEpochs + 1;
@@ -1836,6 +1867,7 @@ class AdvancedSleepStager {
         jerks: jerks,
         gapSec: math.max(1, gseq.length - 1),
         jerkMax: jerkMax,
+        gravSec: gseq.length,
         respReg: respReg,
         clock: (e + 15 - start) / span,
       ));
@@ -1864,6 +1896,7 @@ class AdvancedSleepStager {
         hrFlat11: r.hrFlat11,
         moveFrac: moves / r.gapSec,
         jerkMax: r.jerkMax,
+        gravSec: r.gravSec,
         respReg: r.respReg,
         clock: r.clock,
         jerkScale: jerkScale,
@@ -1955,8 +1988,14 @@ class AdvancedSleepStager {
       // brief autonomic arousals look, not waking (wrist scoring calls
       // immobility sleep: Cole et al. 1992, Sleep 15(5):461-469). On such an
       // epoch keep only the wake-SUPPRESSING half of the cardiac term; motion
-      // and the jerk gate still drive wake wherever the wrist moved.
-      final quiet = f.moveFrac <= 0 && f.jerkMax <= f.jerkScale * _v2JerkFloorGateMult;
+      // and the jerk gate still drive wake wherever the wrist moved. An epoch
+      // with too little gravity to see movement is not "quiet": missing
+      // motion data is not stillness.
+      final quiet = _v2QuietWrist(
+          gravSec: f.gravSec,
+          moveFrac: f.moveFrac,
+          jerkMax: f.jerkMax,
+          jerkScale: f.jerkScale);
       final cardioWake0 = 0.8 * zhvv + 0.4 * zhrv;
       final cardioWake = quiet ? math.min(0.0, cardioWake0) : cardioWake0;
       final em = <String, double>{
@@ -1985,7 +2024,8 @@ class AdvancedSleepStager {
     // decodes again. Emissions are built once and reused. No sustained sleep
     // run → the origin is the first epoch, i.e. the window start.
     final provisional = _v2Viterbi(seq);
-    final onsetIdx = _v2SustainedOnset(provisional) ?? 0;
+    final onsetIdx =
+        _v2SustainedOnset(provisional, [for (final f in feats) f.start]) ?? 0;
     final originSec = feats[onsetIdx].start;
     for (var i = 0; i < feats.length; i++) {
       final minutes = (feats[i].start - originSec) / 60.0;
@@ -2126,6 +2166,7 @@ class _V2Raw {
   final List<double> jerks;
   final int gapSec;
   final double jerkMax;
+  final int gravSec;
   final double? respReg;
   final double clock;
   const _V2Raw({
@@ -2136,6 +2177,7 @@ class _V2Raw {
     required this.jerks,
     required this.gapSec,
     required this.jerkMax,
+    required this.gravSec,
     required this.respReg,
     required this.clock,
   });
@@ -2148,6 +2190,9 @@ class _V2Epoch {
   final double? hrFlat11;
   final double moveFrac;
   final double jerkMax;
+
+  /// Seconds in this epoch with a usable gravity sample.
+  final int gravSec;
   final double? respReg;
   final double clock;
   final double jerkScale;
@@ -2158,6 +2203,7 @@ class _V2Epoch {
     required this.hrFlat11,
     required this.moveFrac,
     required this.jerkMax,
+    required this.gravSec,
     required this.respReg,
     required this.clock,
     required this.jerkScale,
@@ -2168,6 +2214,20 @@ class _V2Epoch {
 double v2RemLatencyGuardForTest(double minutesSinceOnset) =>
     AdvancedSleepStager._v2RemLatencyGuard(minutesSinceOnset);
 
-/// Test hook: the V2 sustained-onset finder over per-epoch labels.
-int? v2SustainedOnsetForTest(List<String> labels) =>
-    AdvancedSleepStager._v2SustainedOnset(labels);
+/// Test hook: the V2 sustained-onset finder over per-epoch labels, with the
+/// epochs' start seconds when gaps matter.
+int? v2SustainedOnsetForTest(List<String> labels, [List<int>? starts]) =>
+    AdvancedSleepStager._v2SustainedOnset(labels, starts);
+
+/// Test hook: the V2 quiet-wrist test behind the cardiac wake clamp.
+bool v2QuietWristForTest({
+  required int gravSec,
+  required double moveFrac,
+  required double jerkMax,
+  required double jerkScale,
+}) =>
+    AdvancedSleepStager._v2QuietWrist(
+        gravSec: gravSec,
+        moveFrac: moveFrac,
+        jerkMax: jerkMax,
+        jerkScale: jerkScale);
