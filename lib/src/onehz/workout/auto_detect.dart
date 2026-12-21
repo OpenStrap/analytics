@@ -108,8 +108,10 @@ class AutoWorkoutDetector {
   /// (mean 157 bpm, 0.43 g/s), and a long game, match or hike is what a moving
   /// wrist looks like. HR-only mode, a window with no motion samples and a
   /// low-motion window let through by the HR-onset bypass all keep the cap: an
-  /// onset says the effort started, not that it lasted. ESTIMATE, like the cap
-  /// itself — an engineering rule with no published basis.
+  /// onset says the effort started, not that it lasted. So does a window whose
+  /// motion mean is not finite, or whose motion samples cover under half of
+  /// its effort samples. ESTIMATE, like the cap itself — engineering rules
+  /// (the half included) with no published basis.
   static const int maxWorkoutMin = 120;
 
   /// A candidate must hold the gate for a contiguous span ≥ this (12 min).
@@ -381,6 +383,7 @@ class AutoWorkoutDetector {
 
       // 5: motion confirmation when a continuous motion series was supplied.
       double? meanMotion;
+      var motionCnt = 0;
       if (motionSeries != null) {
         var sum = 0.0;
         var cnt = 0;
@@ -396,6 +399,7 @@ class AutoWorkoutDetector {
         // and handed the classifier an intensity nobody measured. Judge the
         // window on HR alone, as with no motion series at all.
         meanMotion = cnt == 0 ? null : sum / cnt;
+        motionCnt = cnt;
         if (meanMotion != null && meanMotion < motionConfirmMean) {
           // Low-motion but a genuine exercise-like onset — see [onsetRiseBpm].
           final preMean =
@@ -411,10 +415,16 @@ class AutoWorkoutDetector {
       }
 
       // Past the cap, only measured motion keeps the window — not HR-only
-      // mode, not a window without motion samples, not the onset bypass.
-      if (overCap && (meanMotion == null || meanMotion < motionConfirmMean)) {
-        continue;
-      }
+      // mode, not a window without motion samples, not the onset bypass. Nor
+      // a mean that is not a number, nor one from samples covering under half
+      // the effort: [motionPoints] takes the change since the previous record
+      // whatever the gap between them, so a few samples around a long hole
+      // read as high motion. Written as "keep only if", so NaN fails it.
+      final motionKeeps = meanMotion != null &&
+          meanMotion.isFinite &&
+          meanMotion >= motionConfirmMean &&
+          motionCnt * 2 >= effortCnt;
+      if (overCap && !motionKeeps) continue;
 
       var sum = 0;
       var peak = winBpm.first;

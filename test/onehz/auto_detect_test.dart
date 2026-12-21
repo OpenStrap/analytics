@@ -275,5 +275,26 @@ void main() {
           _motion(0, 18000, 0.3, holeFrom: 3600, holeTo: 3600 + 150 * 60);
       expect(_detect(bout(150), motion: motion), isEmpty);
     });
+
+    test('motion that is not a number does not lift the cap', () {
+      for (final bad in [double.nan, double.infinity]) {
+        final motion = _motion(0, 18000, 0.3)..[7200] = MotionPoint(7200, bad);
+        expect(_detect(bout(150), motion: motion), isEmpty, reason: '$bad');
+        // Under the cap nothing changes: the window is still suggested.
+        expect(_detect(bout(110), motion: motion), hasLength(1),
+            reason: '$bad');
+      }
+    });
+
+    test('motion samples for under half the effort do not lift the cap', () {
+      // High motion for the first 70 of 150 min, then no samples at all.
+      final sparse = _motion(0, 18000, 0.3,
+          holeFrom: 3600 + 70 * 60, holeTo: 3600 + 150 * 60);
+      expect(_detect(bout(150), motion: sparse), isEmpty);
+      // 80 of 150 min is over half.
+      final enough = _motion(0, 18000, 0.3,
+          holeFrom: 3600 + 80 * 60, holeTo: 3600 + 150 * 60);
+      expect(_detect(bout(150), motion: enough), hasLength(1));
+    });
   });
 }
