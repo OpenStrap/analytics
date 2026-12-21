@@ -259,7 +259,7 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
   GroupDecl(
     id: 'day.blocks',
     kind: GroupKind.algorithm,
-    counter: 1,
+    counter: 2, // 2: a motion-confirmed workout window is kept past maxWorkoutMin
     members: ['detectNaps', 'autoDetectWorkouts', 'positionSeries'],
     api: ['hrRecovery', 'AutoWorkoutDetector.motionPoints'],
     deps: ['found.core', 'sleep.stage', 'found.calibration'],

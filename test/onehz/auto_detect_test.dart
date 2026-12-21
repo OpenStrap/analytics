@@ -242,4 +242,38 @@ void main() {
       );
     });
   });
+
+  group('maxWorkoutMin', () {
+    // 5 h day: rest, a sharp step to 150 for [minutes], rest.
+    _Hr bout(int minutes) => _Hr()
+      ..flat(0, 3600, 70)
+      ..flat(3600, 3600 + minutes * 60, 150)
+      ..flat(3600 + minutes * 60, 18000, 70);
+
+    test('a window over the cap is dropped in HR-only mode', () {
+      expect(_detect(bout(150)), isEmpty);
+      // The cap itself, not the length of the day: 110 min is a suggestion.
+      expect(_detect(bout(110)), hasLength(1));
+    });
+
+    test('measured motion above the gate keeps a window over the cap', () {
+      final out = _detect(bout(150), motion: _motion(0, 18000, 0.3));
+      expect(out, hasLength(1));
+      expect(out.single.startSec, 3600);
+      expect(out.single.durationMin, 149);
+    });
+
+    test('a still wrist does not lift the cap, even with a sharp onset', () {
+      // The step from 70 to 150 passes the onset bypass, which lets a
+      // low-motion window through the motion gate. It does not lift the cap.
+      expect(_detect(bout(150), motion: _motion(0, 18000, 0.01)), isEmpty);
+      expect(_detect(bout(110), motion: _motion(0, 18000, 0.01)), hasLength(1));
+    });
+
+    test('a window with no motion samples inside keeps the cap', () {
+      final motion =
+          _motion(0, 18000, 0.3, holeFrom: 3600, holeTo: 3600 + 150 * 60);
+      expect(_detect(bout(150), motion: motion), isEmpty);
+    });
+  });
 }

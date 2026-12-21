@@ -13,6 +13,7 @@ void main() {
       'hrv.freq', // HRV aggregator rounding and invalid-time abstention.
       'night.rhythm', // Cosinor/circadian and gap-aware irregular screening.
       'activity.load', // TRIMP, CTL/ATL and time-in-zone aggregation.
+      'day.blocks', // A motion-confirmed workout window is kept past the cap.
     };
     // Moved again since: found.core to 3 (Lomb-Scargle recurrence), and
     // hrv.freq and sleep.stage to 3 (low-HR RMSSD gate abstention;

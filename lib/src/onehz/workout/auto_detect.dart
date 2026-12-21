@@ -102,6 +102,14 @@ class AutoWorkoutDetector {
   /// (observed: ~3 h of steady 131 bpm from an active evening) is lifestyle
   /// activity, not a workout — don't suggest it. Endurance sessions beyond this
   /// are better logged manually than auto-prompted.
+  ///
+  /// EXCEPT when measured motion confirms the window (mean ≥
+  /// [motionConfirmMean]): the cap dropped a 133-min basketball game whole
+  /// (mean 157 bpm, 0.43 g/s), and a long game, match or hike is what a moving
+  /// wrist looks like. HR-only mode, a window with no motion samples and a
+  /// low-motion window let through by the HR-onset bypass all keep the cap: an
+  /// onset says the effort started, not that it lasted. ESTIMATE, like the cap
+  /// itself — an engineering rule with no published basis.
   static const int maxWorkoutMin = 120;
 
   /// A candidate must hold the gate for a contiguous span ≥ this (12 min).
@@ -335,9 +343,9 @@ class AutoWorkoutDetector {
     for (final span in merged) {
       final start = span.start, end = span.end;
 
-      // A workout is time-bounded — a multi-hour sustained elevation is lifestyle
-      // activity, not a workout to suggest.
-      if ((end - start) > maxWorkoutMin * 60) continue;
+      // A workout is time-bounded unless motion confirms it — decided below,
+      // once the window's motion mean is known. See [maxWorkoutMin].
+      final overCap = (end - start) > maxWorkoutMin * 60;
 
       // 6: never re-suggest a window overlapping a saved workout.
       if (savedSpans.any((s) => _overlaps(start, end, s.startSec, s.endSec))) {
@@ -400,6 +408,12 @@ class AutoWorkoutDetector {
             continue;
           }
         }
+      }
+
+      // Past the cap, only measured motion keeps the window — not HR-only
+      // mode, not a window without motion samples, not the onset bypass.
+      if (overCap && (meanMotion == null || meanMotion < motionConfirmMean)) {
+        continue;
       }
 
       var sum = 0;
