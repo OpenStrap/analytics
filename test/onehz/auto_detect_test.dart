@@ -242,4 +242,59 @@ void main() {
       );
     });
   });
+
+  group('maxWorkoutMin', () {
+    // 5 h day: rest, a sharp step to 150 for [minutes], rest.
+    _Hr bout(int minutes) => _Hr()
+      ..flat(0, 3600, 70)
+      ..flat(3600, 3600 + minutes * 60, 150)
+      ..flat(3600 + minutes * 60, 18000, 70);
+
+    test('a window over the cap is dropped in HR-only mode', () {
+      expect(_detect(bout(150)), isEmpty);
+      // The cap itself, not the length of the day: 110 min is a suggestion.
+      expect(_detect(bout(110)), hasLength(1));
+    });
+
+    test('measured motion above the gate keeps a window over the cap', () {
+      final out = _detect(bout(150), motion: _motion(0, 18000, 0.3));
+      expect(out, hasLength(1));
+      expect(out.single.startSec, 3600);
+      expect(out.single.durationMin, 149);
+    });
+
+    test('a still wrist does not lift the cap, even with a sharp onset', () {
+      // The step from 70 to 150 passes the onset bypass, which lets a
+      // low-motion window through the motion gate. It does not lift the cap.
+      expect(_detect(bout(150), motion: _motion(0, 18000, 0.01)), isEmpty);
+      expect(_detect(bout(110), motion: _motion(0, 18000, 0.01)), hasLength(1));
+    });
+
+    test('a window with no motion samples inside keeps the cap', () {
+      final motion =
+          _motion(0, 18000, 0.3, holeFrom: 3600, holeTo: 3600 + 150 * 60);
+      expect(_detect(bout(150), motion: motion), isEmpty);
+    });
+
+    test('motion that is not a number does not lift the cap', () {
+      for (final bad in [double.nan, double.infinity]) {
+        final motion = _motion(0, 18000, 0.3)..[7200] = MotionPoint(7200, bad);
+        expect(_detect(bout(150), motion: motion), isEmpty, reason: '$bad');
+        // Under the cap nothing changes: the window is still suggested.
+        expect(_detect(bout(110), motion: motion), hasLength(1),
+            reason: '$bad');
+      }
+    });
+
+    test('motion samples for under half the effort do not lift the cap', () {
+      // High motion for the first 70 of 150 min, then no samples at all.
+      final sparse = _motion(0, 18000, 0.3,
+          holeFrom: 3600 + 70 * 60, holeTo: 3600 + 150 * 60);
+      expect(_detect(bout(150), motion: sparse), isEmpty);
+      // 80 of 150 min is over half.
+      final enough = _motion(0, 18000, 0.3,
+          holeFrom: 3600 + 80 * 60, holeTo: 3600 + 150 * 60);
+      expect(_detect(bout(150), motion: enough), hasLength(1));
+    });
+  });
 }
