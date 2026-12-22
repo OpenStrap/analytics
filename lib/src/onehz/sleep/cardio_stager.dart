@@ -745,6 +745,20 @@ const int _fnvOffset64 = 0xcbf29ce484222325;
 const int _fnvPrime64 = 0x100000001b3;
 const int _u64Mask = (1 << 64) - 1;
 
+// Outside [_cardioRowKey] so the hash stays in a register: captured by a
+// closure it was read and written on the heap for every byte.
+@pragma('vm:prefer-inline')
+int _fnvWord(int hash, int value) {
+  var v = value & _u64Mask;
+  var h = hash;
+  for (var i = 0; i < 8; i++) {
+    h ^= v & 0xff;
+    h = (h * _fnvPrime64) & _u64Mask;
+    v >>>= 8;
+  }
+  return h;
+}
+
 /// Exact-bit fingerprint of the data one row can observe. The clipped run
 /// length never enters a row as a global scalar: it only changes an epoch whose
 /// 300-s gravity reference window touches a run edge. The explicit clip
@@ -767,14 +781,7 @@ CardioRowKey _cardioRowKey(
   // Byte-wise FNV-1a. Mixing a whole 64-bit word at a time lets two sign-bit
   // flips cancel: flipping bit 63 survives every later multiply by the odd
   // prime as the same flip, so two such changes undo each other.
-  void word(int value) {
-    var v = value & _u64Mask;
-    for (var i = 0; i < 8; i++) {
-      hash ^= v & 0xff;
-      hash = (hash * _fnvPrime64) & _u64Mask;
-      v >>>= 8;
-    }
-  }
+  void word(int value) => hash = _fnvWord(hash, value);
   void number(double value) {
     _fpScratch.setFloat64(0, value, Endian.little);
     word(_fpScratch.getUint64(0, Endian.little));
@@ -1107,6 +1114,9 @@ CardioStagerResult classifyCardioEpochs(
   final hrMedLocal = List<double>.filled(nEpoch, hrMedGlobal);
   final hrArousalLocal = List<double>.filled(nEpoch, hrMedGlobal + 6.0);
   final hrP25Local = List<double>.filled(nEpoch, hrMedGlobal);
+  // The same window kept sorted as it slides, for the two percentiles.
+  final sorted = <double>[];
+  var sLo = 0, sHi = 0;
   for (var e = 0; e < nEpoch; e++) {
     final lo = math.max(0, e - _hrWinEpochs);
     final hi = math.min(nEpoch, e + _hrWinEpochs + 1);
@@ -1114,21 +1124,25 @@ CardioStagerResult classifyCardioEpochs(
       for (var k = lo; k < hi; k++)
         if (still(k) && !hr[k].isNaN) hr[k]
     ];
-    // BEFORE the sort, and that is not fussiness: `stddev` sums `(x-m)^2` in
-    // list order and mean sums in list order too, so re-ordering the window
-    // changes the last bits of both. Algebraically order-free, in float it is
-    // not, and this feeds `hrArousalLocal` — which decides wake epochs near the
-    // threshold. Computing it here keeps this refactor bit-identical, which is
-    // the whole contract of the change.
+    // `win` stays in time order: mean and `stddev` sum in list order, and
+    // re-ordering changes their last bits, which `hrArousalLocal` (wake epochs
+    // near the threshold) can see.
     final sd = stddev(win);
-    // One sort for both percentiles of this 361-epoch window. `win` is freshly
-    // built here, so sorting it is local.
-    win.sort();
-    final m = percentileSorted(win, 50);
+    for (; sHi < hi; sHi++) {
+      if (still(sHi) && !hr[sHi].isNaN) {
+        sorted.insert(lowerBound(sorted, hr[sHi]), hr[sHi]);
+      }
+    }
+    for (; sLo < lo; sLo++) {
+      if (still(sLo) && !hr[sLo].isNaN) {
+        sorted.removeAt(lowerBound(sorted, hr[sLo]));
+      }
+    }
+    final m = percentileSorted(sorted, 50);
     if (m != null) {
       hrMedLocal[e] = m;
       hrArousalLocal[e] = m + math.max(6.0, (sd ?? 6));
-      hrP25Local[e] = percentileSorted(win, 25) ?? m;
+      hrP25Local[e] = percentileSorted(sorted, 25) ?? m;
     }
   }
   // Blend the per-epoch LOCAL HR gates toward the sleeper's rolling profile.
