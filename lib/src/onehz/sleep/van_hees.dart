@@ -478,15 +478,23 @@ List<double> _rollingMedian(List<double> x, int w) {
   if (w <= 1) return [...x];
   final half = w ~/ 2;
   final out = List<double>.filled(n, double.nan);
+  final seg = <double>[]; // reused, kept sorted by insertion
   for (var i = 0; i < n; i++) {
     if (x[i].isNaN) continue;
-    final lo = math.max(0, i - half);
     final hi = math.min(n - 1, i + half);
-    final seg = <double>[
-      for (var k = lo; k <= hi; k++)
-        if (!x[k].isNaN) x[k]
-    ];
-    out[i] = median(seg)!;
+    seg.clear();
+    for (var k = math.max(0, i - half); k <= hi; k++) {
+      final v = x[k];
+      if (v.isNaN) continue;
+      var j = seg.length;
+      seg.add(v);
+      // compareTo, as List.sort orders: -0.0 before 0.0.
+      for (; j > 0 && seg[j - 1].compareTo(v) > 0; j--) {
+        seg[j] = seg[j - 1];
+      }
+      seg[j] = v;
+    }
+    out[i] = percentileSorted(seg, 50)!;
   }
   return out;
 }

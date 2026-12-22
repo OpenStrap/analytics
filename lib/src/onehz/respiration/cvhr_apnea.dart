@@ -1032,11 +1032,15 @@ double _savgolAt(List<double> x, int i, int halfWin) {
     suy += u * x[k];
     su2y += u2 * x[k];
   }
-  final a = _solve3(
-    [s0, s1, s2, s1, s2, s3, s2, s3, s4],
-    [sy, suy, su2y],
-  );
-  return a == null ? x[i] : a[0];
+  // Cramer's rule for the constant term only; x[i] if singular.
+  final c0 = s2 * s4 - s3 * s3;
+  final d =
+      s0 * c0 - s1 * (s1 * s4 - s3 * s2) + s2 * (s1 * s3 - s2 * s2);
+  if (d == 0) return x[i];
+  return (sy * c0 -
+          s1 * (suy * s4 - s3 * su2y) +
+          s2 * (suy * s3 - s2 * su2y)) /
+      d;
 }
 
 double _medianAt(List<double> x, int i, int halfWin) {
@@ -1075,20 +1079,4 @@ class _MedianWindow {
     }
     return percentileSorted(_sorted, 50)!;
   }
-}
-
-/// Solve a 3x3 linear system (row-major A, rhs b) via Cramer's rule. Null if
-/// singular.
-List<double>? _solve3(List<double> a, List<double> b) {
-  double det3(double a0, double a1, double a2, double a3, double a4, double a5,
-          double a6, double a7, double a8) =>
-      a0 * (a4 * a8 - a5 * a7) -
-      a1 * (a3 * a8 - a5 * a6) +
-      a2 * (a3 * a7 - a4 * a6);
-  final d = det3(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8]);
-  if (d == 0) return null;
-  final dx = det3(b[0], a[1], a[2], b[1], a[4], a[5], b[2], a[7], a[8]);
-  final dy = det3(a[0], b[0], a[2], a[3], b[1], a[5], a[6], b[2], a[8]);
-  final dz = det3(a[0], a[1], b[0], a[3], a[4], b[1], a[6], a[7], b[2]);
-  return [dx / d, dy / d, dz / d];
 }

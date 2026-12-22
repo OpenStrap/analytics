@@ -313,4 +313,27 @@ void main() {
       expect(durs.every((d) => (d - 1 / 60.0).abs() < 1e-12), isTrue);
     });
   });
+
+  test('slidingMediansValidOnly matches a per-window median', () {
+    final rng = math.Random(3);
+    const bad = [0.0, -0.0, -1.0, double.nan, double.infinity];
+    final xs = [
+      for (var i = 0; i < 400; i++)
+        i % 7 == 0 || (i > 100 && i < 140)
+            ? bad[rng.nextInt(bad.length)]
+            : 40.0 + rng.nextInt(20)
+    ];
+    for (final win in [1, 2, 9, 30, 400, 1000]) {
+      final out = slidingMediansValidOnly(xs, win);
+      for (var i = 0; i < xs.length; i++) {
+        final seg = [
+          for (var k = math.max(0, i - win ~/ 2);
+              k < math.min(xs.length, i + win ~/ 2 + 1);
+              k++)
+            if (xs[k].isFinite && xs[k] > 0) xs[k]
+        ];
+        expect(out[i], median(seg) ?? 0, reason: 'win $win at $i');
+      }
+    }
+  });
 }
