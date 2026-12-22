@@ -261,16 +261,26 @@ class AdvancedSleepStager {
     // (DST-correct — an offset change inside the record window is honored);
     // otherwise fall back to the fixed [tzOffsetSec] (unchanged legacy behavior).
     int tzAt(int ts) => tzOffsetResolver?.call(ts) ?? tzOffsetSec;
-    final grav = [...gravity]..sort((a, b) => a.ts.compareTo(b.ts));
+    // The 1 Hz streams normally arrive ordered; sort only when they don't.
+    final grav = [...gravity];
+    if (!isStrictlyAscending(grav.length, (i) => grav[i].ts)) {
+      grav.sort((a, b) => a.ts.compareTo(b.ts));
+    }
     if (grav.length < 2) return const [];
-    final hrS = [...hr]..sort((a, b) => a.ts.compareTo(b.ts));
+    final hrS = [...hr];
+    if (!isStrictlyAscending(hrS.length, (i) => hrS[i].ts)) {
+      hrS.sort((a, b) => a.ts.compareTo(b.ts));
+    }
     // rr ts is whole seconds so beats tie; List.sort is unstable and would
     // swap tied beats, breaking successive differences. tie-break on index.
-    final rrIdx = [for (var i = 0; i < rr.length; i++) i]
-      ..sort((a, b) {
+    // Non-decreasing is enough here: the index tie-break makes that sort a no-op.
+    final rrIdx = [for (var i = 0; i < rr.length; i++) i];
+    if (rrIdx.skip(1).any((i) => rr[i].tsMs.compareTo(rr[i - 1].tsMs) < 0)) {
+      rrIdx.sort((a, b) {
         final c = rr[a].tsMs.compareTo(rr[b].tsMs);
         return c != 0 ? c : a.compareTo(b);
       });
+    }
     final rrS = [for (final i in rrIdx) rr[i]];
     final respS = [...resp]..sort((a, b) => a.ts.compareTo(b.ts));
 
@@ -706,14 +716,13 @@ class AdvancedSleepStager {
   // Off-wrist (#500)
   static List<List<int>> _offWristHRGapSpans(_Period p, List<HrTs> hr) {
     if (hr.isEmpty || p.end <= p.start) return const [];
-    final sortedAll = [...hr]..sort((a, b) => a.ts.compareTo(b.ts));
-    final streamSpan = sortedAll.last.ts - sortedAll.first.ts;
+    // [hr] is detectSleep's time-ordered copy.
+    final streamSpan = hr.last.ts - hr.first.ts;
     if (streamSpan >= hrDenseSpacingS && hr.length < streamSpan ~/ hrDenseSpacingS) {
       return const [];
     }
     const gapS = offWristHRGapMin * 60;
-    final seg = _rowsBetween(hr, p.start, p.end)
-      ..sort((a, b) => a.ts.compareTo(b.ts));
+    final seg = _rowsBetween(hr, p.start, p.end);
     if (seg.isEmpty) {
       return (p.end - p.start) >= gapS
           ? [
@@ -1427,11 +1436,15 @@ class AdvancedSleepStager {
     // undecoded vector falls through to the same unstaged→unobserved path as a
     // second with no row at all (cardioStager itself never reads
     // [AccelSample.valid], so it can only be protected here).
-    final gByTs = <int, GravTs>{
-      for (final g in grav)
-        if (g.valid && g.ts >= start && g.ts < end) g.ts: g
-    };
-    final hByTs = <int, HrTs>{for (final h in hr) if (h.ts >= start && h.ts < end) h.ts: h};
+    // Indexed by second of the session; a repeated second keeps the last row.
+    final gAt = List<GravTs?>.filled(span, null);
+    for (final g in grav) {
+      if (g.valid && g.ts >= start && g.ts < end) gAt[g.ts - start] = g;
+    }
+    final hAt = List<HrTs?>.filled(span, null);
+    for (final h in hr) {
+      if (h.ts >= start && h.ts < end) hAt[h.ts - start] = h;
+    }
     final accel = List<AccelSample>.filled(
         span, AccelSample(start * 1000.0, 0, 0, 1.0));
     final hr1hz = List<double>.filled(span, 0.0);
@@ -1440,7 +1453,7 @@ class AdvancedSleepStager {
     var lastRealIdx = -1;
     for (var i = 0; i < span; i++) {
       final ts = start + i;
-      final g = gByTs[ts];
+      final g = gAt[i];
       if (g != null) {
         accel[i] = AccelSample(ts * 1000.0, g.x, g.y, g.z);
         lastRealIdx = i;
@@ -1454,7 +1467,7 @@ class AdvancedSleepStager {
         accel[i] = AccelSample(ts * 1000.0, p.x, p.y, p.z);
         usable[i] = true;
       }
-      hr1hz[i] = hByTs[ts]?.bpm ?? 0.0; // 0 = off-skin, cardioStager's own contract.
+      hr1hz[i] = hAt[i]?.bpm ?? 0.0; // 0 = off-skin, cardioStager's own contract.
     }
 
     final rSeg = [for (final r in rr) if (r.ts >= start && r.ts < end) r];

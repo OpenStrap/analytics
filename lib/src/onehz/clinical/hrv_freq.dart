@@ -313,8 +313,17 @@ double? _welchSegmentPower(
   final end = start + segSec;
   final ts = <double>[];
   final ys = <double>[];
-  for (var i = 0; i < tSec.length; i++) {
-    if (tSec[i] < start) continue;
+  // Times never go backwards here, so bisect to the segment's first beat.
+  var lo = 0, hi = tSec.length;
+  while (lo < hi) {
+    final mid = (lo + hi) >> 1;
+    if (tSec[mid] < start) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  for (var i = lo; i < tSec.length; i++) {
     if (tSec[i] >= end) break;
     ts.add(tSec[i]);
     ys.add(y[i]);

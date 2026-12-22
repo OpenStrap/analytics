@@ -576,9 +576,15 @@ class JitterEvidence {
 /// The jitter-gate evidence over a beat batch (see the header).
 class JitterEvidenceAggregator
     extends Aggregator<JitterState, Beats, JitterEvidence> {
-  const JitterEvidenceAggregator({this.originMs, required this.gapAware});
+  const JitterEvidenceAggregator(
+      {this.originMs, required this.gapAware, this.seriesStart = false});
   final double? originMs;
   final bool gapAware;
+
+  /// The batch starts the series, so the first run's alignment is known and
+  /// only one spectral bucket is needed. For [run] only: never persist or
+  /// combine such a state.
+  final bool seriesStart;
 
   int _window(double t) {
     final origin = originMs;
@@ -621,7 +627,7 @@ class JitterEvidenceAggregator
       if (s.n == 0) {
         s.firstNn = v;
         s.firstT = t;
-        s.head = _Piece(false);
+        s.head = _Piece(seriesStart);
         if (gapAware) s.headRun = _WinRun(w, anchored: false);
       } else {
         final contig = _contiguous(s.lastT, t, v);

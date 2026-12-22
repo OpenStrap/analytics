@@ -691,3 +691,12 @@ bool hasRegressingBeatTimes(List<double> times) {
   }
   return false;
 }
+
+/// True when [at] rises on every index, so sorting by it cannot reorder
+/// anything. A tie returns false: List.sort is unstable and may move it.
+bool isStrictlyAscending(int n, int Function(int i) at) {
+  for (var i = 1; i < n; i++) {
+    if (at(i) <= at(i - 1)) return false;
+  }
+  return true;
+}
