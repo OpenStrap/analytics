@@ -249,8 +249,9 @@ class AutoWorkoutDetector {
   }) {
     final n = hrTs.length;
     if (n == 0 || maxBpm == null || restingBpm == null) return const [];
-    // A day arrives ordered; the lists are only read, so use them as they are.
-    var ts = hrTs, bpm = hrBpm;
+    // A day arrives ordered, so no sort. Still copied: [classify] is caller code
+    // and may touch the input lists between bouts.
+    var ts = List.of(hrTs), bpm = List.of(hrBpm);
     if (!isStrictlyAscending(n, (i) => hrTs[i])) {
       final order = List<int>.generate(n, (i) => i)
         ..sort((a, b) => hrTs[a].compareTo(hrTs[b]));
