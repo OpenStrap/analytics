@@ -23,7 +23,7 @@
 import 'dart:math' as math;
 
 import '../types.dart';
-import '../util.dart' show lowerBoundInt;
+import '../util.dart' show isStrictlyAscending, lowerBoundInt;
 import 'sport.dart';
 
 /// A candidate workout window the user can accept (Save) or reject (dismiss).
@@ -202,8 +202,10 @@ class AutoWorkoutDetector {
       List<int> gravTs, List<double> gx, List<double> gy, List<double> gz) {
     final n = gravTs.length;
     if (n == 0) return const [];
-    final idx = List<int>.generate(n, (i) => i)
-      ..sort((a, b) => gravTs[a].compareTo(gravTs[b]));
+    final idx = List<int>.generate(n, (i) => i);
+    if (!isStrictlyAscending(n, (i) => gravTs[i])) {
+      idx.sort((a, b) => gravTs[a].compareTo(gravTs[b]));
+    }
     final out = <MotionPoint>[];
     double? px, py, pz;
     for (var k = 0; k < n; k++) {
@@ -247,10 +249,15 @@ class AutoWorkoutDetector {
   }) {
     final n = hrTs.length;
     if (n == 0 || maxBpm == null || restingBpm == null) return const [];
-    final order = List<int>.generate(n, (i) => i)
-      ..sort((a, b) => hrTs[a].compareTo(hrTs[b]));
-    final ts = [for (final i in order) hrTs[i]];
-    final bpm = [for (final i in order) hrBpm[i]];
+    // A day arrives ordered, so no sort. Still copied: [classify] is caller code
+    // and may touch the input lists between bouts.
+    var ts = List.of(hrTs), bpm = List.of(hrBpm);
+    if (!isStrictlyAscending(n, (i) => hrTs[i])) {
+      final order = List<int>.generate(n, (i) => i)
+        ..sort((a, b) => hrTs[a].compareTo(hrTs[b]));
+      ts = [for (final i in order) hrTs[i]];
+      bpm = [for (final i in order) hrBpm[i]];
+    }
 
     // %HRR floor (primary), never below the RHR+margin safety floor.
     final rhr = restingBpm;
@@ -359,13 +366,11 @@ class AutoWorkoutDetector {
       // EFFORT subset outside the bridged rests, which the gates judge.
       final winBpm = <int>[];
       var effortSum = 0, effortCnt = 0;
-      for (var k = 0; k < n; k++) {
-        if (ts[k] >= start && ts[k] <= end) {
-          winBpm.add(bpm[k]);
-          if (!span.inRest(ts[k])) {
-            effortSum += bpm[k];
-            effortCnt++;
-          }
+      for (var k = lowerBoundInt(ts, start); k < n && ts[k] <= end; k++) {
+        winBpm.add(bpm[k]);
+        if (!span.inRest(ts[k])) {
+          effortSum += bpm[k];
+          effortCnt++;
         }
       }
       if (winBpm.isEmpty || effortCnt == 0) continue;

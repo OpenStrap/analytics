@@ -350,8 +350,6 @@ RrCoverage? rrCoverage(List<double> rrMs, List<double> rrTsMs) {
   if (!spanSec.isFinite || spanSec < kRrCoverageMinSpanSec) return null;
   var sum = 0.0;
   var implausible = 0;
-  var dup = 0;
-  final seen = <(double, double)>{};
   for (var i = 0; i < rrMs.length; i++) {
     final v = rrMs[i];
     if (_rrCoverageCounts(v)) {
@@ -359,7 +357,6 @@ RrCoverage? rrCoverage(List<double> rrMs, List<double> rrTsMs) {
     } else {
       implausible++;
     }
-    if (!seen.add((rrTsMs[i], v))) dup++;
   }
   final sumSec = sum / 1000.0;
   return RrCoverage(
@@ -368,8 +365,38 @@ RrCoverage? rrCoverage(List<double> rrMs, List<double> rrTsMs) {
     spanSec: spanSec,
     beats: rrMs.length,
     implausibleBeats: implausible,
-    duplicateBeats: dup,
+    duplicateBeats: _duplicateBeats(rrMs, rrTsMs),
   );
+}
+
+/// Beats repeating an earlier (time, interval) pair. In time order a repeat can
+/// only sit in the same run of equal times, so no pair set is built.
+int _duplicateBeats(List<double> rr, List<double> ts) {
+  var dup = 0;
+  var run = 0;
+  // interval -> last run it was seen in, so nothing is cleared between runs.
+  final seenIn = <double, int>{};
+  for (var i = 0; i < rr.length; i++) {
+    if (i > 0) {
+      if (!(ts[i] >= ts[i - 1])) {
+        final seen = <(double, double)>{};
+        var n = 0;
+        for (var k = 0; k < rr.length; k++) {
+          if (!seen.add((ts[k], rr[k]))) n++;
+        }
+        return n;
+      }
+      if (ts[i] != ts[i - 1]) run++;
+    }
+    final v = rr[i];
+    if (v.isNaN) continue; // never equal to anything
+    if (seenIn[v] == run) {
+      dup++;
+    } else {
+      seenIn[v] = run;
+    }
+  }
+  return dup;
 }
 
 /// The refusal note every RMSSD-family estimator gives an over-counted stream.
