@@ -16,6 +16,19 @@ void main() {
       expect(stddev([5]), isNull);
     });
 
+    test('percentile keeps compareTo order for -0.0, NaN and infinities', () {
+      final xs = [
+        double.nan, 1.0, 0.0, double.infinity, -0.0, double.negativeInfinity,
+        -1.0, double.nan, 0.0, -0.0,
+      ];
+      final sorted = [...xs]..sort();
+      for (var i = 0; i < xs.length; i++) {
+        final p = percentile(xs, 100 * i / (xs.length - 1))!;
+        final want = percentileSorted(sorted, 100 * i / (xs.length - 1))!;
+        expect(p.toString(), want.toString());
+      }
+    });
+
     test('percentileSorted matches percentile and stays null on empty', () {
       final sorted = [1.0, 2.0, 3.0, 4.0];
       expect(percentileSorted(sorted, 50), percentile(sorted, 50));

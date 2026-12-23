@@ -89,9 +89,14 @@ double? percentileSorted(List<double> sorted, double p) {
   return sorted[lo] + (sorted[hi] - sorted[lo]) * frac;
 }
 
+/// Same sign as `compareTo` for every pair (equal and unordered values fall
+/// through to it), without the `Comparable.compare` dispatch of a bare sort.
+int _cmpDouble(double a, double b) =>
+    a < b ? -1 : (a > b ? 1 : a.compareTo(b));
+
 /// Linear-interpolated percentile (p in [0,100]); null if empty.
 double? percentile(List<double> values, double p) =>
-    percentileSorted([...values]..sort(), p);
+    percentileSorted([...values]..sort(_cmpDouble), p);
 
 /// Median (linear-interpolated), or null if empty.
 double? median(List<double> xs) => percentile(xs, 50);
