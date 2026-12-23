@@ -29,3 +29,6 @@ export 'auto_detect.dart';
 export 'hr_zones.dart';
 export 'observed_max_hr.dart';
 export 'hr_recovery.dart';
+export 'core_temperature.dart';
+export 'critical_speed.dart';
+export 'hr_drift.dart';
