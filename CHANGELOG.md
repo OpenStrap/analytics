@@ -28,6 +28,9 @@
   peak. `night.rhythm` moves to counter 3.
 
 ### Added
+- `coreTemperatureFromHr` (Buller 2013), `bestEfforts` / `criticalSpeed`
+  (linear distance-time model) and `hrDriftPct` (second half vs first half):
+  workout estimates, all tier ESTIMATE. No existing output changes.
 - `stageMinuteRanges`: a [lo, hi] range of minutes per sleep stage (wake,
   light, deep, REM, and NREM = light + deep). `lo` counts epochs that can only
   be that stage: HR-covered, labelled so, and every deciding score at least
