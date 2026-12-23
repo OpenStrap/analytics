@@ -370,23 +370,30 @@ RrCoverage? rrCoverage(List<double> rrMs, List<double> rrTsMs) {
 }
 
 /// Beats repeating an earlier (time, interval) pair. In time order a repeat can
-/// only sit in the same run of equal times, so no set is built.
+/// only sit in the same run of equal times, so no pair set is built.
 int _duplicateBeats(List<double> rr, List<double> ts) {
   var dup = 0;
-  for (var i = 1; i < rr.length; i++) {
-    if (!(ts[i] >= ts[i - 1])) {
-      final seen = <(double, double)>{};
-      var n = 0;
-      for (var k = 0; k < rr.length; k++) {
-        if (!seen.add((ts[k], rr[k]))) n++;
+  var run = 0;
+  // interval -> last run it was seen in, so nothing is cleared between runs.
+  final seenIn = <double, int>{};
+  for (var i = 0; i < rr.length; i++) {
+    if (i > 0) {
+      if (!(ts[i] >= ts[i - 1])) {
+        final seen = <(double, double)>{};
+        var n = 0;
+        for (var k = 0; k < rr.length; k++) {
+          if (!seen.add((ts[k], rr[k]))) n++;
+        }
+        return n;
       }
-      return n;
+      if (ts[i] != ts[i - 1]) run++;
     }
-    for (var j = i - 1; j >= 0 && ts[j] == ts[i]; j--) {
-      if (rr[j] == rr[i]) {
-        dup++;
-        break;
-      }
+    final v = rr[i];
+    if (v.isNaN) continue; // never equal to anything
+    if (seenIn[v] == run) {
+      dup++;
+    } else {
+      seenIn[v] = run;
     }
   }
   return dup;
