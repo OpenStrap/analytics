@@ -93,7 +93,7 @@ HrvTime hrvTimeOneSlice(Beats beats, {
       _CheckedBeats(core, gapAware: gapAware, originMs: originMs).run(beats);
   JitterEvidence? cached;
   JitterEvidence evidence() => cached ??= JitterEvidenceAggregator(
-      originMs: originMs, gapAware: gapAware).run(beats);
+      originMs: originMs, gapAware: gapAware, seriesStart: true).run(beats);
   return _finish(result.$1, result.$2, result.$3, result.$4, evidence,
       gapAware: gapAware);
 }
