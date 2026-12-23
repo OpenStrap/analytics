@@ -156,20 +156,45 @@ List<double> slidingMediansValidOnly(List<double> xs, int win) {
   final n = xs.length;
   final out = List<double>.filled(n, 0);
   final half = win ~/ 2;
-  final sorted = <double>[];
+  // The window never holds more than 2 * half + 1 values: w[0..len) is sorted.
+  final w = Float64List(math.max(0, math.min(2 * half + 1, n)));
+  var len = 0;
+  int find(double v) {
+    var a = 0, b = len;
+    while (a < b) {
+      final m = (a + b) >> 1;
+      w[m] < v ? a = m + 1 : b = m;
+    }
+    return a;
+  }
+
   bool ok(double x) => x.isFinite && x > 0;
   var lo = 0, hi = 0;
   for (var i = 0; i < n; i++) {
     final nlo = (i - half).clamp(0, n), nhi = (i + half + 1).clamp(0, n);
     while (lo < nlo) {
-      if (ok(xs[lo])) sorted.removeAt(lowerBound(sorted, xs[lo]));
+      if (ok(xs[lo])) {
+        final p = find(xs[lo]);
+        w.setRange(p, len - 1, w, p + 1);
+        len--;
+      }
       lo++;
     }
     while (hi < nhi) {
-      if (ok(xs[hi])) sorted.insert(lowerBound(sorted, xs[hi]), xs[hi]);
+      if (ok(xs[hi])) {
+        final p = find(xs[hi]);
+        w.setRange(p + 1, len + 1, w, p);
+        w[p] = xs[hi];
+        len++;
+      }
       hi++;
     }
-    out[i] = sorted.isEmpty ? 0 : (percentileSorted(sorted, 50) ?? 0);
+    if (len > 0) {
+      // Same arithmetic as percentileSorted(_, 50).
+      final r = 0.5 * (len - 1);
+      final a = r.floor(), b = r.ceil();
+      out[i] = a == b ? w[a] : w[a] + (w[b] - w[a]) * (r - a);
+    }
   }
   return out;
 }
