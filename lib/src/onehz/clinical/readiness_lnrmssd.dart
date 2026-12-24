@@ -80,7 +80,6 @@ Metric<ReadinessLnRmssd> readinessLnRmssd(
       dates.every((d) => DateTime.tryParse(d) != null)) {
     final day = calendarDays(dates);
     return readinessLnRmssdFromSuffix(
-      n,
       [
         for (var i = 0; i < n - 1; i++)
           if (day[i] < day[n - 1] && day[n - 1] - day[i] <= windowDays)
@@ -94,7 +93,6 @@ Metric<ReadinessLnRmssd> readinessLnRmssd(
   }
   if (windowDays >= 0) {
     return readinessLnRmssdFromSuffix(
-      n,
       historyLnRmssd.sublist(start, n),
       meanNnTodayMs: meanNnTodayMs,
       windowDays: windowDays,
@@ -106,7 +104,6 @@ Metric<ReadinessLnRmssd> readinessLnRmssd(
   // as it always did.
   final priorWindow = historyLnRmssd.sublist(start, n - 1);
   return readinessLnRmssdFromSuffix(
-    n,
     [...priorWindow, historyLnRmssd.last],
     meanNnTodayMs: meanNnTodayMs,
     windowDays: windowDays,
@@ -125,14 +122,12 @@ Metric<ReadinessLnRmssd> _tooShort(int n, int minNights) =>
     );
 
 /// Shared by [readinessLnRmssd] and the aggregator (not public API): the
-/// arithmetic after the length check, given the history length [n] and its
-/// last min(windowDays + 1, n) values [suffix] (tonight last).
-// Plews et al. 2013, as implemented by readinessLnRmssd(). Retains the history
-// count and relevant prior-night suffix, then calls identical scoring
-// arithmetic. The aggregator uses positional history; calendar-date filtering
+/// arithmetic after the length check, given the last windowDays + 1 (or fewer)
+/// values of the history as [suffix] (tonight last).
+// Plews et al. 2013, as implemented by readinessLnRmssd(). The aggregator retains
+// the history count and the relevant suffix, then calls this arithmetic. It uses positional history; calendar-date filtering
 // remains in the batch wrapper.
 Metric<ReadinessLnRmssd> readinessLnRmssdFromSuffix(
-  int n,
   List<double> suffix, {
   double? meanNnTodayMs,
   required int windowDays,

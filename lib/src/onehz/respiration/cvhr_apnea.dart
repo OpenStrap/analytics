@@ -585,8 +585,9 @@ class CvhrStream {
     }
     final half = (envWindowSec / 2).round();
     final base = <double>[..._base];
+    final win = _MedianWindow();
     while (base.length < smooth.length) {
-      base.add(_medianAt(smooth, base.length, half));
+      base.add(win.at(smooth, base.length, half));
     }
     return [
       ..._exc,
@@ -1043,14 +1044,8 @@ double _savgolAt(List<double> x, int i, int halfWin) {
       d;
 }
 
-double _medianAt(List<double> x, int i, int halfWin) {
-  final lo = math.max(0, i - halfWin);
-  final hi = math.min(x.length - 1, i + halfWin);
-  return slidingMedians(x.sublist(lo, hi + 1), hi - lo + 1)[0];
-}
-
 /// Sorted copy of the current median window, moved one step at a time.
-/// Same order and pick as [slidingMedians], so same bits as [_medianAt].
+/// Same order and pick as [slidingMedians], so same bits.
 class _MedianWindow {
   final _sorted = <double>[];
   int _lo = 0, _hi = -1; // inclusive; empty when _hi < _lo
