@@ -163,6 +163,24 @@ void main() {
           correctRrReference(s.rr, rrTsMs: s.ts), 'K=32 keeps the 6-run');
     });
 
+    // Plausible intervals (<= 2000 ms), so only the classifier finds the runs:
+    // each cut is settled part way through the series and the rest re-read.
+    test('many runs that only the dispersion windows can see', () {
+      final r = Rng(21);
+      final rr = <double>[];
+      final runs = <(int, int)>[];
+      for (var k = 0; k < 6; k++) {
+        rr.addAll(cleanRr(r, 150));
+        if (k == 5) break;
+        final a = rr.length;
+        rr.addAll([...List.filled(8, 1800.0), 1500.0, 1800.0]);
+        runs.add((a, rr.length));
+      }
+      final s = rrSeries(rr);
+      _expectSplit(correctRr(s.rr, rrTsMs: s.ts, maxArtifactRun: 5), s, runs,
+          'soft runs');
+    });
+
     test('uncapped (null) still drops the run and keeps one series', () {
       final (s, _) = withRuns(10, [300, 300], [40]);
       expectSameCorrection(correctRr(s.rr, rrTsMs: s.ts, maxArtifactRun: null),

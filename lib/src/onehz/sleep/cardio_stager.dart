@@ -640,8 +640,9 @@ CardioEpochFeatures cardioEpochFeatures(
     if (hv.isNotEmpty) hr[row] = mean(hv)!;
     if (hv.length >= 2) hrSd[row] = stddev(hv) ?? 0;
     // rmssd over RR beats within a ±2.5-min window centred on the epoch
-    rmssd[row] = _windowRmssd(rrMs, rrTsMs, accel, s, t, epochSec);
-    sdnn[row] = _windowSdnn(rrMs, rrTsMs, accel, s, t, epochSec);
+    final win = _cleanBeatsInWindow(rrMs, rrTsMs, accel, s, t);
+    rmssd[row] = _windowRmssd(win);
+    sdnn[row] = _windowSdnn(win.beats);
     // LF/HF + R(k) over a ±90-s RR window centred on the epoch.
     final rem = _windowRemFeatures(rrMs, rrTsMs, accel, s, t, epochSec);
     if (rem.lfhf != null) lfhf[row] = rem.lfhf!;
@@ -1501,9 +1502,8 @@ final ByteData _fpScratch = ByteData(8);
 
 /// RMSSD (ms) of cleaned RR beats whose absolute time falls within a ±2.5-min
 /// window centred on epoch [s,t). Returns NaN when too few clean beats.
-double _windowRmssd(List<double> rrMs, List<double> rrTsMs,
-    List<AccelSample> accel, int s, int t, int epochSec) {
-  final win = _cleanBeatsInWindow(rrMs, rrTsMs, accel, s, t);
+double _windowRmssd(
+    ({List<double> beats, List<double> tsSec, List<bool> seam}) win) {
   final beats = win.beats;
   if (beats.length < 5) return double.nan;
   var ss = 0.0;
@@ -1530,9 +1530,7 @@ double _windowRmssd(List<double> rrMs, List<double> rrTsMs,
 /// chance for both (54% of subjects, d −0.02). Herzig 2017 (PSG+ECG) reports
 /// the same split — SDNN 53.8 / 68.5 / 105.5 ms for N3 / N2 / REM against a
 /// flat RMSSD of 67.3 / 70.7 / 79.7.
-double _windowSdnn(List<double> rrMs, List<double> rrTsMs,
-    List<AccelSample> accel, int s, int t, int epochSec) {
-  final beats = _cleanBeatsInWindow(rrMs, rrTsMs, accel, s, t).beats;
+double _windowSdnn(List<double> beats) {
   if (beats.length < 5) return double.nan;
   return stddev(beats) ?? double.nan;
 }
@@ -1666,7 +1664,7 @@ List<double> cleanBeatDiffsInWindowForTest(
 ({double rmssd, double? rk}) windowRmssdRkForTest(List<double> rrMs,
         List<double> rrTsMs, List<AccelSample> accel, int s, int t) =>
     (
-      rmssd: _windowRmssd(rrMs, rrTsMs, accel, s, t, _epochSec),
+      rmssd: _windowRmssd(_cleanBeatsInWindow(rrMs, rrTsMs, accel, s, t)),
       rk: _windowRemFeatures(rrMs, rrTsMs, accel, s, t, _epochSec).rk,
     );
 
