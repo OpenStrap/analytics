@@ -1017,9 +1017,6 @@ const Set<String> associationSelfReportedKeys = {
   'journal_stress',
 };
 
-/// Every catalog key, for a caller assembling the series it has.
-Iterable<String> get associationCatalogKeys => _catalog.keys;
-
 /// A fully-specified [DailyVariable] for a known day-level [key], or null when
 /// the key is not one this scan will reason about (see the exclusion list
 /// above — an unknown key is a deliberate refusal, not an oversight).

@@ -167,7 +167,7 @@ class Segmentation {
 
 /// Sum of squared errors of [x][lo:hi) about its own mean (Gaussian
 /// change-in-mean cost, Killick 2012).
-double _segSse(List<double> x, List<double> prefix, List<double> prefixSq,
+double _segSse(List<double> prefix, List<double> prefixSq,
     int lo, int hi) {
   final n = hi - lo;
   if (n <= 0) return 0;
@@ -230,7 +230,7 @@ Metric<Segmentation> segmentChangePoints(
       (penaltyK * (sigma2 <= 0 ? 1.0 : sigma2) * math.log(n.toDouble()));
 
   final cps = <int>[];
-  _binSeg(x, prefix, prefixSq, 0, n, minSeg, penalty, cps);
+  _binSeg(prefix, prefixSq, 0, n, minSeg, penalty, cps);
   cps.sort();
 
   // EFFECT-SIZE GATE (MT-10). Statistical significance is not a finding: a
@@ -287,7 +287,6 @@ Metric<Segmentation> segmentChangePoints(
 }
 
 void _binSeg(
-  List<double> x,
   List<double> prefix,
   List<double> prefixSq,
   int lo,
@@ -298,12 +297,12 @@ void _binSeg(
 ) {
   final n = hi - lo;
   if (n < 2 * minSeg) return;
-  final baseSse = _segSse(x, prefix, prefixSq, lo, hi);
+  final baseSse = _segSse(prefix, prefixSq, lo, hi);
   var best = -1;
   var bestGain = 0.0;
   for (var s = lo + minSeg; s <= hi - minSeg; s++) {
-    final left = _segSse(x, prefix, prefixSq, lo, s);
-    final right = _segSse(x, prefix, prefixSq, s, hi);
+    final left = _segSse(prefix, prefixSq, lo, s);
+    final right = _segSse(prefix, prefixSq, s, hi);
     final gain = baseSse - left - right;
     if (gain > bestGain) {
       bestGain = gain;
@@ -312,6 +311,6 @@ void _binSeg(
   }
   if (best < 0 || bestGain <= penalty) return; // not worth a change-point
   out.add(best);
-  _binSeg(x, prefix, prefixSq, lo, best, minSeg, penalty, out);
-  _binSeg(x, prefix, prefixSq, best, hi, minSeg, penalty, out);
+  _binSeg(prefix, prefixSq, lo, best, minSeg, penalty, out);
+  _binSeg(prefix, prefixSq, best, hi, minSeg, penalty, out);
 }

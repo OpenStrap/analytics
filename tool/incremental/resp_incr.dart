@@ -133,8 +133,6 @@ class RsaWelchState {
   RsaWelchState();
 
   int get bufferedBeats => _nn.length;
-  int get foldedSegments =>
-      _sc.peaks.length + _sc.atCeiling + _sc.atFloor + _sc.belowBand + _sc.thin + _sc.gappy + _sc.ambiguous;
 
   void fold(List<double> nn, List<double> tMs) {
     // Checked before any state changes: a rejected call must leave the columns

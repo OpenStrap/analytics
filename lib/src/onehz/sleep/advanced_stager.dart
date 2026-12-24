@@ -234,7 +234,6 @@ class AdvancedSleepStager {
   static const List<double> ckWeights = [106, 54, 58, 76, 230, 74, 67];
   static const double ckScale = 0.001;
   static const int ckBack = 4;
-  static const int ckFwd = 2;
 
   // ── Public entry point ──────────────────────────────────────────────────────
 
@@ -1034,7 +1033,7 @@ class AdvancedSleepStager {
   // ── Stage-1 feature extraction ──────────────────────────────────────────────
 
   static List<_EpochFeatures> _extractFeatures(
-      _EpochGrid grid, int start, int onsetIdx, int finalWakeIdx) {
+      _EpochGrid grid, int onsetIdx, int finalWakeIdx) {
     final n = grid.nEpochs;
     final dogHR = _dogHRVariability(grid.hr);
     final halfW = (featureWindowS / epochS / 2).round();
@@ -1082,15 +1081,12 @@ class AdvancedSleepStager {
       final clock = _clampD((i - onsetIdx) / span, 0, 1);
       final ckSleep = i < grid.ckFlags.length ? grid.ckFlags[i] : true;
       out.add(_EpochFeatures(
-        index: i,
-        midTs: (grid.edges[i] + grid.edges[i + 1]) / 2,
         moveFrac: grid.moveFrac[i],
         ckSleep: ckSleep,
         hr: grid.hr[i],
         hrVar: hrVar,
         rmssd: rmssd,
         sdnn: sdnn,
-        respRate: rr[0],
         rrv: rr[1],
         clock: clock,
       ));
@@ -1589,7 +1585,7 @@ class AdvancedSleepStager {
     if (grid.nEpochs == 0) return [StageSegment(start, end, 'light')];
     final ow = _onsetAndFinalWake(grid.ckFlags);
     final onsetIdx = ow[0], finalWakeIdx = ow[1];
-    final feats = _extractFeatures(grid, start, onsetIdx, finalWakeIdx);
+    final feats = _extractFeatures(grid, onsetIdx, finalWakeIdx);
     var labels = _classifyEpochs(feats);
     labels = _smoothLabels(labels);
     labels = _reimposePhysiology(labels, feats, onsetIdx, finalWakeIdx);
@@ -2145,27 +2141,21 @@ class _EpochGrid {
 }
 
 class _EpochFeatures {
-  final int index;
-  final double midTs;
   final double moveFrac;
   final bool ckSleep;
   final double hr;
   final double hrVar;
   final double rmssd;
   final double sdnn;
-  final double respRate;
   final double rrv;
   final double clock;
   const _EpochFeatures({
-    required this.index,
-    required this.midTs,
     required this.moveFrac,
     required this.ckSleep,
     required this.hr,
     required this.hrVar,
     required this.rmssd,
     required this.sdnn,
-    required this.respRate,
     required this.rrv,
     required this.clock,
   });
