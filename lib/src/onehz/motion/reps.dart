@@ -5,7 +5,7 @@
 //
 // What it needs: a forearm that swings on every rep (curls, elbow extensions),
 // the band on the working arm, and at least 3 reps of a roughly steady tempo
-// (about 1–10 s per rep).
+// (about 1–10 s per rep; a set of only 3 needs about 1.2 s each).
 //
 // What it cannot do: count movements where the forearm keeps its angle to
 // gravity (presses, squats, rows), tell which exercise is being done, or tell
@@ -32,7 +32,7 @@ const double _smoothS = 0.4; // low-pass window
 const double _activeWindowS = 2.0; // rolling std window
 const double _activeStdG = 0.08; // above this the tilt is "changing"
 const double _mergeGapS = 4.0; // shorter pauses stay inside the set
-const double _minBoutS = 6.0;
+const double _minBoutS = 4.0; // [_minReps] quick reps and the window's edges
 const double _padS = 2.0; // rest either side, so edge reps have a valley
 const double _minPeriodS = 0.8, _maxPeriodS = 10.0;
 const double _minPeriodicity = 0.2; // autocorrelation at the rep lag
@@ -125,21 +125,8 @@ RepSet? _countBout(List<List<double>> axes, double fs, int first, int last) {
       }
     }
   }
-  // Start on the widest axis so the iteration cannot start orthogonal to it.
-  var widest = 0;
-  for (var r = 1; r < 3; r++) {
-    if (cov[r][r] > cov[widest][widest]) widest = r;
-  }
-  var v = [for (var r = 0; r < 3; r++) cov[r][widest]];
-  for (var it = 0; it < 30; it++) {
-    final w = [
-      for (var r = 0; r < 3; r++)
-        cov[r][0] * v[0] + cov[r][1] * v[1] + cov[r][2] * v[2],
-    ];
-    final norm = math.sqrt(w[0] * w[0] + w[1] * w[1] + w[2] * w[2]);
-    if (norm == 0) return null;
-    v = [for (final x in w) x / norm];
-  }
+  final v = principalAxis(cov);
+  if (v == null) return null;
   final s = List<double>.generate(
     len,
     (i) =>
@@ -190,6 +177,32 @@ RepSet? _countBout(List<List<double>> axes, double fs, int first, int last) {
     last / fs,
     [for (final p in peaks) (lo + p) / fs],
   );
+}
+
+/// Unit eigenvector of the largest eigenvalue of a 3x3 covariance matrix, null
+/// when it is all zero. Power iteration from each axis in turn: one start can
+/// sit exactly on a smaller eigenvector, all three cannot.
+List<double>? principalAxis(List<List<double>> m) {
+  List<double>? best;
+  var bestGain = 0.0;
+  for (var axis = 0; axis < 3; axis++) {
+    var v = [for (var r = 0; r < 3; r++) r == axis ? 1.0 : 0.0];
+    var gain = 0.0;
+    for (var it = 0; it < 30; it++) {
+      final w = [
+        for (var r = 0; r < 3; r++)
+          m[r][0] * v[0] + m[r][1] * v[1] + m[r][2] * v[2],
+      ];
+      gain = math.sqrt(w[0] * w[0] + w[1] * w[1] + w[2] * w[2]);
+      if (gain == 0) break;
+      v = [for (final x in w) x / gain];
+    }
+    if (gain > bestGain) {
+      bestGain = gain;
+      best = v;
+    }
+  }
+  return best;
 }
 
 /// Rep period in samples from the autocorrelation; null when nothing repeats.

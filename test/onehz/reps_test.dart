@@ -4,6 +4,7 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:test/test.dart';
 import 'package:openstrap_analytics/src/onehz/motion/motion.dart';
 
@@ -63,10 +64,41 @@ void main() {
     }
   });
 
+  test('three quick reps are a set', () {
+    const hz = 26.0;
+    // Rest, three forearm swings of 90 degrees at 1.2 s each, rest.
+    final tilt = [
+      for (var i = 0; i < 14 * hz; i++)
+        i < 5 * hz || i > 8.6 * hz
+            ? 0.0
+            : math.pi / 4 * (1 - math.cos(2 * math.pi * (i / hz - 5) / 1.2))
+    ];
+    final sets = countRepSets(
+        [for (final t in tilt) math.cos(t)],
+        [for (final t in tilt) math.sin(t)],
+        List<double>.filled(tilt.length, 0),
+        hz: hz);
+    expect(_counts(sets), [3]);
+  });
+
+  test('principal axis when the widest axis is not on it', () {
+    final h = math.sqrt(0.5);
+    for (final (m, want) in [
+      ([[8.0, 0.0, 0.0], [0.0, 6.75, 6.75], [0.0, 6.75, 6.75]], [0.0, h, h]),
+      ([[6.75, 0.0, 6.75], [0.0, 8.0, 0.0], [6.75, 0.0, 6.75]], [h, 0.0, h]),
+      ([[6.75, -6.75, 0.0], [-6.75, 6.75, 0.0], [0.0, 0.0, 8.0]], [h, -h, 0.0]),
+    ]) {
+      final v = principalAxis(m)!;
+      final dot = v[0] * want[0] + v[1] * want[1] + v[2] * want[2];
+      expect(dot.abs(), closeTo(1, 1e-6));
+    }
+    expect(principalAxis(List.generate(3, (_) => [0.0, 0.0, 0.0])), isNull);
+  });
+
   test('all-zero, too short and unusable input give nothing', () {
     final zero = List<double>.filled(26 * 60, 0);
     expect(countRepSets(zero, zero, zero, hz: 26), isEmpty);
-    final short = curls.x.sublist(130, 260); // under 6 s
+    final short = curls.x.sublist(130, 200); // under 4 s
     expect(countRepSets(short, short, short, hz: 26), isEmpty);
     final bad = [...curls.x]..[10] = double.nan;
     expect(countRepSets(bad, curls.y, curls.z, hz: curls.hz), isEmpty);

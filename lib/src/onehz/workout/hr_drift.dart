@@ -56,7 +56,10 @@ Metric<HrDrift> hrDriftPct(List<double?> hrPerMinute,
 
   // Walk back over the cool-down. Missing minutes inside it go with it; missing
   // minutes after the effort itself stay and count against coverage.
-  final floor = median(all)! * (1 - _coolDownBelowMedian);
+  // The level comes from the first minutes only, so a long cool-down can't pull
+  // it down to its own.
+  final floor =
+      median(all.sublist(0, _minMinutes))! * (1 - _coolDownBelowMedian);
   var n = rest.length;
   for (var i = rest.length - 1; i >= 0; i--) {
     final hr = valid([rest[i]]);

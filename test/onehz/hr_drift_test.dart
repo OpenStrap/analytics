@@ -52,6 +52,12 @@ void main() {
           isFalse);
     });
 
+    test('a cool-down longer than the effort does not make it count', () {
+      expect(
+          hrDriftPct([...warmup, ..._flat(150, 18), ..._flat(100, 22)]).present,
+          isFalse);
+    });
+
     test('absent when one half is over 20% missing', () {
       List<double?> holes(int n) {
         final hr = _flat(140, 50); // halves are 10..29 and 30..49
