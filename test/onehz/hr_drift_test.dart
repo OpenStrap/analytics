@@ -58,6 +58,23 @@ void main() {
           isFalse);
     });
 
+    test('an easier first part does not keep the cool-down in', () {
+      final v = hrDriftPct([
+        ...warmup,
+        ..._flat(140, 20),
+        ..._flat(160, 40),
+        ..._flat(120, 20),
+      ]).value!;
+      expect(v.minutesUsed, 60);
+      expect(v.pct, closeTo(9.09, 0.01));
+    });
+
+    test('a short effort with a cool-down after it is absent', () {
+      expect(
+          hrDriftPct([...warmup, ..._flat(150, 8), ..._flat(100, 22)]).present,
+          isFalse);
+    });
+
     test('absent when one half is over 20% missing', () {
       List<double?> holes(int n) {
         final hr = _flat(140, 50); // halves are 10..29 and 30..49

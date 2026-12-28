@@ -6,8 +6,10 @@
 //
 // HONESTY: no pace or power goes in, so a run that speeds up reads as drift;
 // the caller picks steady efforts. The gates below (100 bpm mean, 15% cool-down
-// cut, 20 minutes, 80% coverage per half, 10-minute warm-up) come from no
-// paper. Tier ESTIMATE.
+// cut off a level held for 10 minutes, 20 minutes, 80% coverage per half,
+// 10-minute warm-up) come from no paper. Tier ESTIMATE.
+
+import 'dart:math' as math;
 
 import '../types.dart';
 import '../util.dart';
@@ -17,7 +19,8 @@ const double _maxHr = 230;
 const int _minMinutes = 20;
 const double _minHalfCoverage = 0.8;
 const double _minMeanBpm = 100;
-const double _coolDownBelowMedian = 0.15;
+const double _coolDownBelowLevel = 0.15;
+const int _heldMinutes = 10;
 
 class HrDrift {
   /// (second half - first half) / first half * 100. Positive: HR rose.
@@ -56,10 +59,13 @@ Metric<HrDrift> hrDriftPct(List<double?> hrPerMinute,
 
   // Walk back over the cool-down. Missing minutes inside it go with it; missing
   // minutes after the effort itself stay and count against coverage.
-  // The level comes from the first minutes only, so a long cool-down can't pull
-  // it down to its own.
-  final floor =
-      median(all.sublist(0, _minMinutes))! * (1 - _coolDownBelowMedian);
+  // The level is the highest one held for [_heldMinutes], so neither an easier
+  // start nor a long cool-down can set it.
+  var level = 0.0;
+  for (var i = 0; i + _heldMinutes <= all.length; i++) {
+    level = math.max(level, median(all.sublist(i, i + _heldMinutes))!);
+  }
+  final floor = level * (1 - _coolDownBelowLevel);
   var n = rest.length;
   for (var i = rest.length - 1; i >= 0; i--) {
     final hr = valid([rest[i]]);
