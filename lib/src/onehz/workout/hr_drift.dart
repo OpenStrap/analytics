@@ -6,8 +6,8 @@
 //
 // HONESTY: no pace or power goes in, so a run that speeds up reads as drift;
 // the caller picks steady efforts. The gates below (100 bpm mean, 15% cool-down
-// cut off a level held for 10 minutes, 3-minute bursts, 20 minutes, 80% coverage per half,
-// 10-minute warm-up) come from no paper. Tier ESTIMATE.
+// cut off a level held for 10 minutes, 3-minute bursts, 20 minutes,
+// 80% coverage per half and window, 10-minute warm-up) come from no paper. Tier ESTIMATE.
 
 import 'dart:math' as math;
 
@@ -17,7 +17,7 @@ import '../util.dart';
 const double _minHr = 30;
 const double _maxHr = 230;
 const int _minMinutes = 20;
-const double _minHalfCoverage = 0.8;
+const double _minCoverage = 0.8;
 const double _minMeanBpm = 100;
 const double _coolDownBelowLevel = 0.15;
 const int _heldMinutes = 10;
@@ -62,11 +62,18 @@ Metric<HrDrift> hrDriftPct(List<double?> hrPerMinute,
   // minutes after the effort itself stay and count against coverage.
   // The level is the highest one held for [_heldMinutes], so neither an easier
   // start nor a long cool-down can set it.
-  double held(int minutes) => [
-        for (var i = 0; i + minutes <= all.length; i++)
-          median(all.sublist(i, i + minutes))!,
-      ].reduce(math.max);
+  // Windows are elapsed minutes: readings far apart are not one effort.
+  double held(int minutes) {
+    var best = 0.0;
+    for (var i = 0; i + minutes <= rest.length; i++) {
+      final w = valid(rest.getRange(i, i + minutes));
+      if (w.length >= _minCoverage * minutes) best = math.max(best, median(w)!);
+    }
+    return best;
+  }
+
   final level = held(_heldMinutes);
+  if (level == 0) return absent('too many minutes without heart rate');
   // A few harder minutes above that level: the long part is a cool-down, or the
   // effort was never steady. Neither has a drift to report.
   if (level < held(_burstMinutes) * (1 - _coolDownBelowLevel)) {
@@ -89,8 +96,8 @@ Metric<HrDrift> hrDriftPct(List<double?> hrPerMinute,
   final half = n ~/ 2;
   final first = valid(rest.take(half));
   final second = valid(rest.getRange(n - half, n));
-  if (first.length < _minHalfCoverage * half ||
-      second.length < _minHalfCoverage * half) {
+  if (first.length < _minCoverage * half ||
+      second.length < _minCoverage * half) {
     return absent('too many minutes without heart rate in one half');
   }
   final a = mean(first)!;

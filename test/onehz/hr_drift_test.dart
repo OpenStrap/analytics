@@ -77,6 +77,24 @@ void main() {
       }
     });
 
+    test('high minutes far apart are not a burst', () {
+      const gap = <double?>[null, null, null];
+      final m = hrDriftPct([
+        ...warmup, ..._flat(140, 20), 190, ...gap, 140, ...gap, 190,
+        ..._flat(140, 20), //
+      ]);
+      expect(m.value!.minutesUsed, 42);
+      expect(m.value!.pct.abs(), lessThan(1));
+    });
+
+    test('readings with gaps all over give no level', () {
+      final m = hrDriftPct([
+        ...warmup,
+        for (var i = 0; i < 60; i++) i.isEven ? 140.0 : null,
+      ]);
+      expect(m.present, isFalse);
+    });
+
     test('absent when one half is over 20% missing', () {
       List<double?> holes(int n) {
         final hr = _flat(140, 50); // halves are 10..29 and 30..49
