@@ -70,9 +70,11 @@ void main() {
     });
 
     test('a short effort with a cool-down after it is absent', () {
-      expect(
-          hrDriftPct([...warmup, ..._flat(150, 8), ..._flat(100, 22)]).present,
-          isFalse);
+      for (final minutes in [2, 4, 8]) {
+        final m = hrDriftPct(
+            [...warmup, ..._flat(150, minutes), ..._flat(100, 22)]);
+        expect(m.present, isFalse, reason: '$minutes min');
+      }
     });
 
     test('absent when one half is over 20% missing', () {
