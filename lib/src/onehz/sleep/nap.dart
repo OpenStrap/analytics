@@ -391,6 +391,9 @@ Metric<List<NapWindow>> detectNaps(
       continue;
     awakeIdx.add(k);
   }
+  // Sorted by HR once, on the first candidate that needs a baseline; dropping
+  // a bout's indices keeps the order, so no candidate re-sorts the day.
+  late final awakeByHr = [...awakeIdx]..sort((a, b) => hr[a].compareTo(hr[b]));
   if (awakeIdx.length < minAwakeHrSamples) {
     return Metric<List<NapWindow>>.absent(
       tier: Tier.estimate,
@@ -480,11 +483,10 @@ Metric<List<NapWindow>> detectNaps(
     // not be graded against a median it is itself pulling down — see the pool
     // construction above for why only the candidate and the deferred bouts come
     // out, and not every still block in the day.
-    final awakeHr = <double>[];
-    for (final k in awakeIdx) {
-      if (k >= start && k < end) continue;
-      awakeHr.add(hr[k]);
-    }
+    final awakeHr = <double>[
+      for (final k in awakeByHr)
+        if (k < start || k >= end) hr[k]
+    ];
     if (awakeHr.length < minAwakeHrSamples) {
       // The day had enough awake HR, but not once this candidate is removed —
       // so THIS bout cannot be corroborated, while others still may be. Abstain
@@ -495,7 +497,7 @@ Metric<List<NapWindow>> detectNaps(
       noBaseline++;
       continue;
     }
-    final baseline = median(awakeHr)!;
+    final baseline = percentileSorted(awakeHr, 50)!;
     if (baseline <= 0) {
       noBaseline++;
       continue;

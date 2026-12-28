@@ -679,9 +679,6 @@ class StrainScorer {
   /// Fallback per-sample duration (minutes) — 1 s at 1 Hz.
   static const double fallbackSampleMin = 1.0 / 60.0;
 
-  static const int defaultAge = 30;
-  static const double defaultRestingHR = 60;
-
   /// Minimum HR samples before the observed high-percentile HRmax is trusted.
   static const int hrmaxMinSamples = 600;
 
@@ -698,10 +695,6 @@ class StrainScorer {
   static const double banisterScaleWomen = 0.86;
   static const double banisterBMen = 1.92;
   static const double banisterBWomen = 1.67;
-
-  /// Deprecated alias for [banisterScaleMen]; kept so existing call sites keep
-  /// resolving. Prefer [banisterY], which pairs c and b correctly by sex.
-  static const double banisterScale = banisterScaleMen;
 
   /// The sex-specific Banister weighting factor y(x) — the single source of
   /// truth for Banister weighting in this package.

@@ -173,7 +173,12 @@ class RrCapWindow {
     final base = origin ?? (wall ? ts[0] - rr[0] : 0.0);
     final h = windowBeats ~/ 2;
 
-    List<BeatClass> classify(int a, int b, int start, BeatClass prev) {
+    // Stops at the first beat that settles a cut (or, after a gap, at a normal
+    // first beat): the caller then re-classifies the rest as its own segment,
+    // so reading on to the end made every cut cost the whole remaining night.
+    // The list is short only then; the run it ends on is complete.
+    List<BeatClass> classify(
+        int a, int b, int start, BeatClass prev, bool inGap) {
       final n = b - a;
       if (n < 3) {
         return [
@@ -183,36 +188,39 @@ class RrCapWindow {
                 : BeatClass.longShort
         ];
       }
-      final med = List<double>.filled(n, 0);
-      final mrr = List<double>.filled(n, 0);
-      final th1 = List<double>.filled(n, 0);
+      final med = <double>[], mrr = <double>[], th1 = <double>[];
       final wd = SortedMultiset(), wr = SortedMultiset();
       var lo = a, hi = a;
       double d(int i) => i == a ? 0 : rr[i] - rr[i - 1];
-      for (var i = a; i < b; i++) {
-        final nextLo = math.max(a, i - h), nextHi = math.min(b, i + h + 1);
-        while (hi < nextHi) {
-          wd.add(d(hi));
-          wr.add(rr[hi++]);
+      // Beats a..end-1 in order, continuing where the last call stopped.
+      void deviationsTo(int end) {
+        for (var i = a + mrr.length; i < end; i++) {
+          final nextLo = math.max(a, i - h), nextHi = math.min(b, i + h + 1);
+          while (hi < nextHi) {
+            wd.add(d(hi));
+            wr.add(rr[hi++]);
+          }
+          while (lo < nextLo) {
+            wd.remove(d(lo));
+            wr.remove(rr[lo++]);
+          }
+          final m = medianExcluding(wr.a, rr[i]) ?? rr[i];
+          med.add(m);
+          mrr.add(medianDeviation(rr[i], m));
+          th1.add(thresholdOfSorted(wd.a, alpha, minThresholdMs));
         }
-        while (lo < nextLo) {
-          wd.remove(d(lo));
-          wr.remove(rr[lo++]);
-        }
-        med[i - a] = medianExcluding(wr.a, rr[i]) ?? rr[i];
-        mrr[i - a] = medianDeviation(rr[i], med[i - a]);
-        th1[i - a] = thresholdOfSorted(wd.a, alpha, minThresholdMs);
       }
+
       final wm = SortedMultiset();
-      lo = a;
-      hi = a;
+      var mLo = a, mHi = a;
+      var runStart = -1;
       final cl = <BeatClass>[];
       for (var i = start; i < b; i++) {
         final nextLo = math.max(a, i - h), nextHi = math.min(b, i + h + 1);
-        if (i == start) lo = nextLo;
-        if (i == start) hi = nextLo;
-        while (hi < nextHi) wm.add(mrr[hi++ - a]);
-        while (lo < nextLo) wm.remove(mrr[lo++ - a]);
+        deviationsTo(nextHi);
+        if (i == start) mLo = mHi = nextLo;
+        while (mHi < nextHi) wm.add(mrr[mHi++ - a]);
+        while (mLo < nextLo) wm.remove(mrr[mLo++ - a]);
         var c = classifyBeat(rr[i], d(i), th1[i - a], med[i - a], mrr[i - a],
             thresholdOfSorted(wm.a, alpha, minThresholdMs));
         if (i > a &&
@@ -227,6 +235,16 @@ class RrCapWindow {
         }
         cl.add(c);
         prev = c;
+        if (c != BeatClass.normal) {
+          if (runStart < 0) runStart = i;
+        } else {
+          if (inGap && i == start) break;
+          if (runStart >= 0 &&
+              (i - runStart > cap || (inGap && runStart == start))) {
+            break;
+          }
+          runStart = -1;
+        }
       }
       return cl;
     }
@@ -274,7 +292,7 @@ class RrCapWindow {
         }
         i = j;
       }
-      final cl = cutA >= 0 ? <BeatClass>[] : classify(a, b, start, prev);
+      final cl = cutA >= 0 ? <BeatClass>[] : classify(a, b, start, prev, inGap);
       if (cutA < 0 && inGap && cl.first == BeatClass.normal) {
         pending
             .add((start, b, start, BeatClass.normal, const [], false, false));

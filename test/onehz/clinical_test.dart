@@ -557,6 +557,13 @@ void main() {
       expect(c.overCounted, isTrue, reason: 'coverage ${c.coverage}');
     });
 
+    test('repeats count inside one timestamp only, however long the run', () {
+      // 20 000 beats on one time, then the same interval at a later time.
+      final rr = [for (var i = 0; i < 20000; i++) 300.0 + i / 100.0, 300.0, 300.0];
+      final ts = [for (var i = 0; i < 20000; i++) 1000.0, 601000.0, 601000.0];
+      expect(rrCoverage(rr, ts)!.duplicateBeats, 1);
+    });
+
     test('a gappy night reads well under 1 and is never refused for it', () {
       final rr = [for (var i = 0; i < 1200; i++) 1000.0];
       final ts = [
