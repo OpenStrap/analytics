@@ -384,6 +384,13 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
     ],
   ),
   GroupDecl(
+    id: 'activity.reps',
+    kind: GroupKind.algorithm,
+    counter: 1,
+    members: ['countRepSets'],
+    files: ['lib/src/onehz/motion/reps.dart'],
+  ),
+  GroupDecl(
     id: 'activity.vo2max_standing',
     kind: GroupKind.algorithm,
     counter: 1,
