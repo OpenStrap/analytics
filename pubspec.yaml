@@ -14,7 +14,6 @@ environment:
 # imports it. That is what keeps this package pure Dart with zero runtime deps.
 dev_dependencies:
   test: ^1.25.0
-  lints: ^4.0.0
   # Pinned to a commit SHA, not a floating branch ref, so a given analytics
   # commit always tests against exactly one protocol revision. (This used to be
   # `path: ../openstrap-protocol-dart`, which only resolved on the author's

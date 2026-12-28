@@ -49,7 +49,6 @@ Aggregator<dynamic, DoubleColumn, Metric<ReadinessLnRmssd>>
       );
     }
     return readinessLnRmssdFromSuffix(
-      n,
       result.$2!.values.toList(),
       meanNnTodayMs: meanNnTodayMs,
       windowDays: windowDays,

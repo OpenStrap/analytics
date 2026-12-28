@@ -511,15 +511,6 @@ StepCalibration? calibrateCadence(
 //
 // And when there is not enough history to estimate that floor, we ABSTAIN.
 
-/// Physiological clamp for a personally-measured (Tier A, 100 Hz) cadence.
-/// Outside this, the "measurement" is not walking.
-///
-/// NOTE: cadence is used ONLY to describe a real 100 Hz walking bout. It is
-/// never applied to 1 Hz minutes to synthesise a step count — see
-/// [dailyActiveMinutes] for why that conversion was removed.
-const double cadenceClampLowSpm = 60.0;
-const double cadenceClampHighSpm = 180.0;
-
 /// Quantile of the POOLED trailing dynAmp minutes used as the ambulatory floor.
 ///
 /// p90 means "the top decile of your minutes is where ambulation lives", which
@@ -542,12 +533,6 @@ const int personalDynFloorMinMinutes = 2000;
 
 /// Minimum trailing DAYS for [personalDynFloorFromDailySummaries].
 const int personalDynFloorMinDays = 5;
-
-/// Multiple of the personal floor above which a minute is VIGOROUS/non-walking
-/// arm motion (shaking, lifting, sport) rather than ambulation. Expressed as a
-/// RATIO so it inherits the floor's calibration-invariance — an absolute g
-/// ceiling would reintroduce exactly the fragility this design removes.
-const double defaultVigorousCeilingRatio = 3.0;
 
 /// Minimum covered minutes in a day before an estimate is meaningful at all.
 const int dailyStepMinCoveredMinutes = 4;
