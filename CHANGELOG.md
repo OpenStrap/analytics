@@ -3,6 +3,13 @@
 ## Unreleased
 
 ### Changed
+- `bandTrimmedOffsetSec` / `segmentSleep(bandSleepState:)`: a lie-in no longer
+  keeps the night open because the band called part of it STILL. A STILL run in
+  the tail refuses the trim only if it returns to SLEEP, runs past 30 min, or
+  has no known outcome; before, more than 60 s of STILL always did. **Output
+  change:** on bands that report a sleep state, some auto-detected nights end
+  earlier, with lower time in bed and TST. `sleep.stage` moves to counter 6.
+  Needs a `kAlgoVersion` bump in edge.
 - `rsaRespRate` / `RsaRespStream`: a slow sleeping heart no longer withholds the
   whole night. The old gate refused every window whose beat-rate Nyquist was
   under 24 br/min (sleeping HR under ~48 bpm). Each sub-window now withholds

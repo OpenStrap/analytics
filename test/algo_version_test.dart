@@ -22,7 +22,7 @@ void main() {
     const since = {
       'found.core': 3,
       'hrv.freq': 3,
-      'sleep.stage': 5, // 5: StagingMethod.v2 refresh
+      'sleep.stage': 6, // 6: band night-end trim allows STILL that ends awake
       'night.rhythm': 3,
     };
     expect({for (final g in kAnalyticsGroupRegistry.groups)
