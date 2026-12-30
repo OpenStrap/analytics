@@ -3,6 +3,14 @@
 ## Unreleased
 
 ### Changed
+- `segmentSleep`: when the band's own flag still reports WAKE at the start of
+  the night, that stretch is staged wake instead of light sleep, less ten
+  minutes for the band's lag (`bandAwakeLeadSec`, `band_awake_lead_sec`). The
+  window does not move, but the stretch no longer counts as sleep when the main
+  night is chosen. **Output change:** nights with `bandSleepState` and at
+  least 20 minutes of opening WAKE lose sleep time and efficiency. ESTIMATE:
+  not checked against labelled nights. `sleep.stage` moves to counter 6. Needs a
+  `kAlgoVersion` bump in edge.
 - `rsaRespRate` / `RsaRespStream`: a slow sleeping heart no longer withholds the
   whole night. The old gate refused every window whose beat-rate Nyquist was
   under 24 br/min (sleeping HR under ~48 bpm). Each sub-window now withholds
