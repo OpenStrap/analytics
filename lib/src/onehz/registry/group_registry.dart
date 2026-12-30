@@ -137,7 +137,7 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
   GroupDecl(
     id: 'sleep.stage',
     kind: GroupKind.algorithm,
-    counter: 5, // 5: StagingMethod.v2 refresh (onset REM guard, wake->deep/REM floor, quiet-wrist clamp)
+    counter: 6, // 6: an awakening over 90 min in a typed window is wake
     members: ['segmentSleep', 'stageMinuteRanges', 'cardioStager'],
     api: [
       'resetCardioObservations',

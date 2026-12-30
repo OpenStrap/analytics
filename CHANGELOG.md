@@ -3,6 +3,13 @@
 ## Unreleased
 
 ### Changed
+- `segmentSleep` with a `forcedWindow` (a typed or confirmed night): an
+  awakening longer than 90 min between two sleeps is wake. The rolling heart
+  rate reference inside it was the awake heart rate, so most of it was scored
+  asleep. It needs movement and a heart rate at least 6 bpm above the window's
+  still stretches. **Output change:** such nights lose the time awake from TST
+  and stages; detected nights are unchanged. Needs a `kAlgoVersion` bump in
+  edge.
 - `rsaRespRate` / `RsaRespStream`: a slow sleeping heart no longer withholds the
   whole night. The old gate refused every window whose beat-rate Nyquist was
   under 24 br/min (sleeping HR under ~48 bpm). Each sub-window now withholds
