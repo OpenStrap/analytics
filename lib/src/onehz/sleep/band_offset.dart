@@ -135,7 +135,13 @@ int? bandAwakeLeadSec({
       leadOver = true;
       continue;
     }
-    if (leadOver || t == prevKnownTs) continue;
+    if (leadOver) continue;
+    // Before the duplicate check: UP ends it even when it shares its second.
+    if (s != kBandStateWake && s != kBandStateStill) {
+      leadOver = true;
+      continue;
+    }
+    if (t == prevKnownTs) continue;
     known++;
     maxGap = math.max(maxGap, t - prevKnownTs - 1);
     prevKnownTs = t;
@@ -143,7 +149,7 @@ int? bandAwakeLeadSec({
       lastWake = t;
       knownAtWake = known;
       gapAtWake = maxGap;
-    } else if (s != kBandStateStill || ++still > kMaxBandTailStillSec) {
+    } else if (++still > kMaxBandTailStillSec) {
       leadOver = true;
     }
   }

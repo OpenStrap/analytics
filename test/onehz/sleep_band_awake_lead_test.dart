@@ -89,6 +89,25 @@ void main() {
     expect(_lead([(0, 1800), (3, 1), (0, 1800), (2, 7 * h)]), 1800 - 600);
   });
 
+  test('UP ends the stretch when another state shares its second', () {
+    for (final pair in [(1, 3), (3, 1)]) {
+      final ts = <int>[], band = <int>[];
+      for (var i = 0; i < 2 * h; i++) {
+        ts.add(_t0 + i);
+        band.add(i == 1800 ? pair.$1 : (i < h ? 0 : 2));
+        if (i == 1800) {
+          ts.add(_t0 + i);
+          band.add(pair.$2);
+        }
+      }
+      expect(
+          bandAwakeLeadSec(
+              startSec: _t0, endSec: _t0 + 2 * h, tsSec: ts, bandState: band),
+          1800 - 600,
+          reason: '$pair');
+    }
+  });
+
   test('segmentSleep: the hour of reading in bed is wake, the window stays', () {
     final n = _reader();
     final base = segmentSleep(n.accel, n.hr, tzOffsetSec: 0);
@@ -144,6 +163,32 @@ void main() {
     expect(s.window!.onsetMs!, greaterThan((midnight + 3 * h) * 1000));
     expect(s.tstSec!, greaterThan(3 * h));
     expect(s.bandAwakeLeadSec, isNull);
+  });
+
+  test('a later sleep under 3 h does not win and then lose the night', () {
+    // In bed 21:00-02:00, awake until midnight. Asleep again 04:00-06:30.
+    const midnight = _t0 - (_t0 % 86400);
+    final accel = <AccelSample>[], hr = <double>[], band = <int>[];
+    final rnd = math.Random(7);
+    for (var t = midnight - 5 * h; t < midnight + 9 * h; t++) {
+      final m = (t - midnight) / 60;
+      final awake = m >= -180 && m < 0;
+      final asleep = (m >= 0 && m < 120) || (m >= 240 && m < 390);
+      final still = awake || asleep;
+      accel.add(AccelSample(
+          t * 1000.0,
+          still ? 0.01 * rnd.nextDouble() : 0.4 * math.cos(t / 2),
+          0.0,
+          still ? 1.0 : 1.0 + 0.3 * math.sin(t / 3)));
+      hr.add(asleep ? 52 : (awake ? 58 : 85));
+      band.add(asleep ? 2 : (m >= 120 ? 3 : 0));
+    }
+    final base = segmentSleep(accel, hr, tzOffsetSec: 0);
+    final s = segmentSleep(accel, hr, tzOffsetSec: 0, bandSleepState: band);
+    expect(base.present, isTrue);
+    expect(s.present, isTrue);
+    expect(s.window!.onsetMs, base.window!.onsetMs);
+    expect(s.bandAwakeLeadSec, greaterThan(2 * h));
   });
 
   test('a window the user typed ignores the band', () {

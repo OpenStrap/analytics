@@ -570,7 +570,12 @@ SleepSegmentation segmentSleep(
       ];
     }
     chosen = _pickMainSleepGroup(
-      groups,
+      // One under the 3 h in-bed floor below would win only to be refused,
+      // taking the real night with it.
+      [
+        for (final g in groups)
+          if (g.end - g.start >= _minQualifyingSleepSec) g
+      ],
       tzAt,
       habitualMidsleepSec: habitualMidsleepSec,
     );
