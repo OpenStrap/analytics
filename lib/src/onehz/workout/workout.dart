@@ -8,7 +8,9 @@
 ///     tolerated, an observed rest ≤15 min bridged when its mean HR is at or
 ///     above RHR+0.15·HRR and the joined workout stays within 120 min,
 ///     optional motion confirmation, overlap-excluded). Never writes
-///     a row, and is the ONLY bout detector here. → auto_detect.dart
+///     a row. → auto_detect.dart
+///   * [autoDetectWalks] — opt-in walk SUGGESTION from counted steps, for walks
+///     under that heart-rate gate. Sets its own sport. → auto_detect.dart
 ///   * [Calories] — Keytel 2005 + Harris–Benedict per-bout energy. → calories.dart
 ///
 /// A second, retroactive per-day detector (`WorkoutDetector` / `detectWorkouts`
@@ -18,7 +20,7 @@
 /// stub it would have fed, and auto-detected bouts reach the UI through
 /// `workout_suggestions` from [AutoWorkoutDetector] instead.
 ///
-/// HYBRID SEAM: every detected bout is typed through a [SportClassifier]
+/// HYBRID SEAM: every [AutoWorkoutDetector] bout is typed through a [SportClassifier]
 /// (default "detected"). OpenStrap's motion-based HAR typer can be injected
 /// when high-rate accel features ([MotionFeatures]) are available. → sport.dart
 library onehz_workout;

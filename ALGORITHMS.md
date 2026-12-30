@@ -114,6 +114,7 @@ Grouped by family (subdirectory under `lib/src/onehz/`). File paths are relative
 | Function | File | Method | Citation |
 |---|---|---|---|
 | `autoDetectWorkouts` | `workout/auto_detect.dart` | automatic workout detection | — |
+| `autoDetectWalks` | `workout/auto_detect.dart` | Walk suggestion from counted steps: ≥ 100 steps/min for ≥ 20 min. ESTIMATE; the duration and pause limits are internal | Tudor-Locke et al. 2019 (CADENCE-Adults) for the cadence |
 | `hrRecovery` | `workout/hr_recovery.dart` | HRR — HR drop N seconds post-peak | Cole/Lauer 1999-style HRR |
 | `coreTemperatureFromHr` | `workout/core_temperature.dart` | Core temperature estimate from per-minute HR, extended Kalman filter with the published constants. ESTIMATE, reported error about 0.3 to 0.6 °C | Buller et al. 2013 |
 | `bestEfforts` / `criticalSpeed` | `workout/critical_speed.dart` | Fastest time per distance, then the linear model d = CS·t + D′. ESTIMATE; the acceptance gates are internal | Monod & Scherrer 1965; Smyth & Muniz-Pumares 2020 |

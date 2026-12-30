@@ -261,7 +261,7 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
     kind: GroupKind.algorithm,
     counter: 2, // 2: a motion-confirmed workout window is kept past maxWorkoutMin
     members: ['detectNaps', 'autoDetectWorkouts', 'positionSeries'],
-    api: ['hrRecovery', 'AutoWorkoutDetector.motionPoints'],
+    api: ['hrRecovery', 'AutoWorkoutDetector.motionPoints', 'autoDetectWalks'],
     deps: ['found.core', 'sleep.stage', 'found.calibration'],
     files: [
       'lib/src/aggregate/aggregator.dart',
