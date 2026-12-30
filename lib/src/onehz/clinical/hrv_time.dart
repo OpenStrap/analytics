@@ -260,6 +260,49 @@ List<int>? _steadyBreathingWindows(
   );
 }
 
+/// The windows of a refused night whose beats move in step with the breathing
+/// the motion sensor sees ([breathingCoherentWindows]), or null. Coherence says
+/// the breathing line is real, not how much jitter rides on it, so the night's
+/// noise share still has to be under the same ceiling ([troughNoiseShare]).
+({List<double> rmssds, bool byBreathing, String note})? _motionConfirmedWindows(
+    SleepMotion motion,
+    List<int> idx,
+    List<double> rmssds,
+    Map<int, List<double>> rr,
+    Map<int, List<double>> tsMs,
+    int startSec,
+    List<List<double>> diffRuns) {
+  final sums = NoiseShareSums();
+  for (final r in diffRuns) {
+    sums.addRun(r);
+  }
+  final share = troughNoiseShare(sums,
+      lattice: () => _onCoarseLattice(diffRuns, sums.ssd / sums.nd));
+  if (share == null || share >= kNnDiffNoiseShareCeiling) return null;
+  final ok = breathingCoherentWindows(
+      motion,
+      {
+        for (final (i, w) in idx.indexed)
+          w: (
+            tSec: [for (final t in tsMs[w]!) t / 1000 - startSec - w * 300],
+            rrMs: rr[w]!,
+            rmssd: rmssds[i]
+          )
+      },
+      startSec: startSec)?.toSet();
+  if (ok == null) return null;
+  return (
+    rmssds: [
+      for (var i = 0; i < idx.length; i++)
+        if (ok.contains(idx[i])) rmssds[i]
+    ],
+    byBreathing: true,
+    note: ' Jitter gate failed on the beats alone; kept the ${ok.length} '
+        'windows whose beats move in step with the breathing the motion sensor '
+        'sees, at floor confidence.',
+  );
+}
+
 /// Confidence multiplier for a measured [acf1]: 1.0 on a smooth tachogram,
 /// falling linearly to 0 at [kNnDiffAcf1Floor] so confidence bottoms out
 /// exactly where RMSSD is refused. 1.0 when ACF1 could not be measured.
@@ -880,7 +923,9 @@ Metric<double> sleepSessionWindowedRmssd(
 }
 
 /// [sleepSessionWindowedRmssd] with its diagnostics ([SessionRmssd]). The two
-/// are one computation; this is the one that does it.
+/// are one computation; this is the one that does it. [motion] is asked only
+/// about a night that would otherwise be refused as jitter, so a night that
+/// publishes without it publishes the same value with it.
 Metric<SessionRmssd> sleepSessionRmssdDetail(
   List<double> rrMs,
   List<double> rrTsMs, {
@@ -888,6 +933,7 @@ Metric<SessionRmssd> sleepSessionRmssdDetail(
   required int endSec,
   int windowSec = 300,
   int minDiffsPerWindow = kMinDiffsPerRmssdWindow,
+  SleepMotion? motion,
 }) {
   const inputs = ['rr_sleep_window'];
   // An unknown interval cannot support a finite HRV estimate. Refuse the
@@ -966,6 +1012,7 @@ Metric<SessionRmssd> sleepSessionRmssdDetail(
   // cleaner's median neighbourhood must not reach across.
   final keptRr = <List<double>>[], keptTs = <List<double>>[];
   int? lastKept;
+  final keptIdx = <int>[]; // window index of each entry of [rmssds]
   final meanRr = <double>[];
   var overCountedWindows = 0;
   var thinWindows = 0;
@@ -1023,6 +1070,7 @@ Metric<SessionRmssd> sleepSessionRmssdDetail(
     keptRr.last.addAll(winRr);
     keptTs.last.addAll(winTs);
     lastKept = idx;
+    keptIdx.add(idx);
     meanRr.add(mean([for (final r in rrRuns) ...r])!);
     rmssds.add(math.sqrt(ssd / nd));
   }
@@ -1047,13 +1095,13 @@ Metric<SessionRmssd> sleepSessionRmssdDetail(
   // value and window set: the second look is only for a night it leaves blank.
   final mainKept =
       refused ? _keptWindows(acf1, true, rmssds, perWindow, meanRr) : null;
+  List<List<double>> diffsOf(double threshold) => [
+        for (var g = 0; g < keptRr.length; g++)
+          for (final r
+              in _cleanWindowRuns(keptRr[g], keptTs[g], threshold: threshold))
+            if (r.length >= 2) [for (var i = 1; i < r.length; i++) r[i] - r[i - 1]]
+      ];
   if (refused && mainKept == null) {
-    List<List<double>> diffsOf(double threshold) => [
-          for (var g = 0; g < keptRr.length; g++)
-            for (final r
-                in _cleanWindowRuns(keptRr[g], keptTs[g], threshold: threshold))
-              if (r.length >= 2) [for (var i = 1; i < r.length; i++) r[i] - r[i - 1]]
-        ];
     refused = _wholeStreamRefused(diffsOf(0.20), diffsOf(kGateEctopicThreshold));
   }
   if (rmssds.isEmpty && !refused) {
@@ -1064,8 +1112,13 @@ Metric<SessionRmssd> sleepSessionRmssdDetail(
     );
   }
   // Still refused here means mainKept was computed, and was null.
-  final kept = mainKept ??
+  var kept = mainKept ??
       (refused ? null : _keptWindows(acf1, false, rmssds, perWindow, meanRr));
+  // Only a night every beat-only test leaves blank asks the motion sensor.
+  if (kept == null && motion != null && windowSec == 300) {
+    kept = _motionConfirmedWindows(motion, keptIdx, rmssds, buckets, bucketsTs,
+        startSec, diffsOf(kGateEctopicThreshold));
+  }
   if (kept == null) {
     return Metric<SessionRmssd>.absent(
       tier: Tier.high,
