@@ -262,23 +262,16 @@ List<int>? _steadyBreathingWindows(
 
 /// The windows of a refused night whose beats move in step with the breathing
 /// the motion sensor sees ([breathingCoherentWindows]), or null. Coherence says
-/// the breathing line is real, not how much jitter rides on it, so the night's
-/// noise share still has to be under the same ceiling ([troughNoiseShare]).
+/// the breathing line is real, not how much jitter rides on it, so the noise
+/// share of the windows kept still has to be under the same ceiling
+/// ([troughNoiseShare]).
 ({List<double> rmssds, bool byBreathing, String note})? _motionConfirmedWindows(
     SleepMotion motion,
     List<int> idx,
     List<double> rmssds,
     Map<int, List<double>> rr,
     Map<int, List<double>> tsMs,
-    int startSec,
-    List<List<double>> diffRuns) {
-  final sums = NoiseShareSums();
-  for (final r in diffRuns) {
-    sums.addRun(r);
-  }
-  final share = troughNoiseShare(sums,
-      lattice: () => _onCoarseLattice(diffRuns, sums.ssd / sums.nd));
-  if (share == null || share >= kNnDiffNoiseShareCeiling) return null;
+    int startSec) {
   final ok = breathingCoherentWindows(
       motion,
       {
@@ -291,6 +284,19 @@ List<int>? _steadyBreathingWindows(
       },
       startSec: startSec)?.toSet();
   if (ok == null) return null;
+  final diffRuns = [
+    for (final w in ok)
+      for (final r in _cleanWindowRuns(rr[w]!, tsMs[w]!,
+          threshold: kGateEctopicThreshold))
+        if (r.length >= 2) [for (var i = 1; i < r.length; i++) r[i] - r[i - 1]]
+  ];
+  final sums = NoiseShareSums();
+  for (final r in diffRuns) {
+    sums.addRun(r);
+  }
+  final share = troughNoiseShare(sums,
+      lattice: () => _onCoarseLattice(diffRuns, sums.ssd / sums.nd));
+  if (share == null || share >= kNnDiffNoiseShareCeiling) return null;
   return (
     rmssds: [
       for (var i = 0; i < idx.length; i++)
@@ -1116,8 +1122,8 @@ Metric<SessionRmssd> sleepSessionRmssdDetail(
       (refused ? null : _keptWindows(acf1, false, rmssds, perWindow, meanRr));
   // Only a night every beat-only test leaves blank asks the motion sensor.
   if (kept == null && motion != null && windowSec == 300) {
-    kept = _motionConfirmedWindows(motion, keptIdx, rmssds, buckets, bucketsTs,
-        startSec, diffsOf(kGateEctopicThreshold));
+    kept = _motionConfirmedWindows(
+        motion, keptIdx, rmssds, buckets, bucketsTs, startSec);
   }
   if (kept == null) {
     return Metric<SessionRmssd>.absent(

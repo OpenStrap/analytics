@@ -381,7 +381,7 @@ final List<List<(double, double)>> _cohBasis = [
 /// window: a detector alternating between two beat positions on top of real
 /// breathing is coherent too, and would own the RMSSD. So the in-step breathing
 /// also has to carry its part of the squared differences
-/// ([kBreathingShareFloor]).
+/// ([kBreathingShareFloor]), across the night and in the windows kept.
 ///
 /// [windows] holds, by window index, the raw beats (beat-end second from the
 /// window's start, RR ms) and the window's RMSSD. Ceiling: a sensor whose beat
@@ -407,22 +407,29 @@ List<int>? breathingCoherentWindows(
   }
   final axes = [motion.ax, motion.ay, motion.az];
   final coherence = <int, double>{};
-  final shares = <double>[];
+  final shares = <int, double>{};
   for (final e in at.entries) {
     final c = _windowCoherence(axes, e.value, windows[e.key]!);
     final rmssd = windows[e.key]!.rmssd;
     if (c == null || rmssd <= 0) continue;
     coherence[e.key] = c.coherence;
-    shares.add(c.msd / (rmssd * rmssd));
+    shares[e.key] = c.msd / (rmssd * rmssd);
   }
   if (coherence.length < _cohMinWindows) return null;
   if (median(coherence.values.toList())! < kBreathingCoherenceFloor) return null;
-  if (median(shares)! < kBreathingShareFloor) return null;
+  if (median(shares.values.toList())! < kBreathingShareFloor) return null;
   final keep = [
     for (final e in coherence.entries)
-      if (e.value >= kBreathingCoherenceFloor) e.key
+      // Half the floor for one window: a single share is noisy, and asking for
+      // the whole of it would pick the windows with the lowest RMSSD.
+      if (e.value >= kBreathingCoherenceFloor &&
+          shares[e.key]! >= kBreathingShareFloor / 2)
+        e.key
   ]..sort();
-  return keep.length < _cohMinWindows ? null : keep;
+  if (keep.length < _cohMinWindows) return null;
+  return median([for (final w in keep) shares[w]!])! < kBreathingShareFloor
+      ? null
+      : keep;
 }
 
 /// Null when the window is not still, or holds too few samples or beats.

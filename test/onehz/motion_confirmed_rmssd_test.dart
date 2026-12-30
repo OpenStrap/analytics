@@ -119,6 +119,41 @@ void main() {
     }
   });
 
+  // Beat number where window 44 of 72 starts, at ~1430 ms a beat.
+  const late = 44 * 300 * 1000 ~/ 1430;
+
+  test('alternating windows do not ride in on the clean ones', () {
+    var side = 1.0;
+    final n = _night((p, b, r) {
+      if (b < late) return 1430 + 90 * math.sin(p) + _gauss(r) * 25;
+      side = -side;
+      return 1430 + 40 * math.sin(p) + side * 90 + _gauss(r) * 15;
+    }, breaths: 14);
+    expect(_run(n).present, isFalse);
+    final m = _run(n, motion: n.motion);
+    expect(m.present, isTrue, reason: m.note);
+    // The clean windows alone: sqrt((90·√2·sin(π/3))² + 2·25²) ≈ 116 ms. With
+    // the alternating ones in it the mean is past 135.
+    expect(m.value!.rmssd, inInclusiveRange(104, 126));
+    expect(m.value!.windows, lessThanOrEqualTo(46));
+  });
+
+  test('windows without motion do not lower the noise of the ones kept', () {
+    var side = 1.0;
+    final n = _night((p, b, r) {
+      side = -side;
+      return b < late
+          ? 1430 + side * 90 + _gauss(r) * 5
+          : 1430 + 65 * math.sin(p) + _gauss(r) * 100; // noise share ~0.76
+    }, breaths: 14);
+    final m = n.motion;
+    List<double> cut(List<double> v) =>
+        [for (var s = 0; s < v.length; s++) s < 44 * 300 ? 0 : v[s]];
+    final got = _run(n,
+        motion: SleepMotion(m.tsSec, cut(m.ax), cut(m.ay), cut(m.az)));
+    expect(got.present, isFalse, reason: '${got.value?.rmssd}');
+  });
+
   test("another night's motion, a moving wrist and absent samples say nothing",
       () {
     final n = _night(_slowHeart);
