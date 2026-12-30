@@ -4,6 +4,8 @@
 import 'dart:math' as math;
 
 import 'package:openstrap_analytics/onehz.dart';
+import 'package:openstrap_analytics/src/onehz/clinical/rmssd_gate.dart'
+    show alternationShare;
 import 'package:test/test.dart';
 
 const _start = 1796100000, _dur = 6 * 3600;
@@ -129,6 +131,18 @@ void main() {
           breaths: 14);
       expect(_run(n, motion: n.motion).present, isFalse, reason: '±$side ms');
     }
+  });
+
+  test('an alternation confined to the end of each run is read', () {
+    List<double> run(int n, int from) => [
+          for (var i = 0; i < n; i++)
+            i < from ? 20 * math.sin(i * 1.3) : (i.isEven ? 120.0 : -120.0)
+        ];
+    // 28 differences past the last whole block of 32.
+    expect(alternationShare([run(220, 220)]), lessThan(0.05));
+    expect(alternationShare([run(220, 192)]), greaterThan(0.5));
+    // Runs too short to read, holding most of the energy: no answer.
+    expect(alternationShare([run(64, 64), run(20, 0)]), isNull);
   });
 
   // Beat number where window 44 of 72 starts, at ~1430 ms a beat.

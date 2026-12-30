@@ -440,7 +440,8 @@ List<int>? breathingCoherentWindows(
 }
 
 /// Share of the mean squared successive difference in [diffRuns] that a steady
-/// beat-to-beat alternation supplies; null with no run of [_altBlock].
+/// beat-to-beat alternation supplies; null when runs shorter than [_altBlock]
+/// hold more than half of it.
 ///
 /// Per block, the differences are averaged with their sign flipped every beat:
 /// an alternation of any size survives whole and everything slower or faster
@@ -448,9 +449,18 @@ List<int>? breathingCoherentWindows(
 /// square is the alternation's share. Breathing within about one cycle a block
 /// of half the beat rate reads as alternation too: there the two look the same.
 double? alternationShare(List<List<double>> diffRuns) {
-  var alt = 0.0, all = 0.0;
+  var alt = 0.0, all = 0.0, unread = 0.0, total = 0.0;
   for (final r in diffRuns) {
-    for (var o = 0; o + _altBlock <= r.length; o += _altBlock) {
+    final sq = r.fold(0.0, (s, d) => s + d * d);
+    total += sq;
+    if (r.length < _altBlock) {
+      unread += sq;
+      continue;
+    }
+    // The last block ends on the run's last difference, overlapping the one
+    // before it, so the tail is read at the same length as the rest.
+    for (var b = 0; b < r.length; b += _altBlock) {
+      final o = math.min(b, r.length - _altBlock);
       var a = 0.0, e = 0.0;
       for (var i = 0; i < _altBlock; i++) {
         final d = r[o + i];
@@ -461,7 +471,7 @@ double? alternationShare(List<List<double>> diffRuns) {
       all += e;
     }
   }
-  return all > 0 ? alt / all : null;
+  return all > 0 && unread <= total / 2 ? alt / all : null;
 }
 
 /// Null when the window is not still, or holds too few samples or beats.
