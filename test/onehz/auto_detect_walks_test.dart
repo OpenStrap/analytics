@@ -84,6 +84,17 @@ void main() {
     expect(_walks(_min(40, 110), bpm: 0).value, isEmpty);
   });
 
+  test('a saved workout that only touches the walk does not remove it', () {
+    final steps = [..._min(10, 0), ..._min(30, 110), ..._min(10, 0)];
+    const start = _t0 + 600, end = _t0 + 2400;
+    int found(int from, int to) =>
+        _walks(steps, exclude: [SavedWorkoutSpan(from, to)]).value!.length;
+    expect(found(end, end + 900), 1);
+    expect(found(start - 900, start), 1);
+    expect(found(end - 1, end + 900), 0);
+    expect(found(start - 900, start + 1), 0);
+  });
+
   test('from 130 steps/min it may be a run, so it has no sport', () {
     String sport(List<int?> steps) => _walks(steps).value!.single.sport;
     expect(sport(_min(25, 129)), 'walking');
@@ -109,12 +120,17 @@ void main() {
       final after = [..._min(40, 115), ...bursts(n, [0, 0, 110])];
       final before = [...bursts(n, [110, 0, 0]), ..._min(40, 115)];
       final a = _walks(after).value!.single, b = _walks(before).value!.single;
-      expect(a.startSec, _t0);
-      expect(a.endSec, greaterThanOrEqualTo(_t0 + 40 * 60));
-      expect(b.startSec, lessThanOrEqualTo(_t0 + n * 3 * 60));
-      expect(b.endSec, _t0 + (n * 3 + 40) * 60);
-      expect(a.durationMin, lessThanOrEqualTo(65));
+      expect((a.startSec, a.endSec), (_t0, _t0 + 40 * 60));
+      expect((b.startSec, b.endSec),
+          (_t0 + n * 3 * 60, _t0 + (n * 3 + 40) * 60));
     }
+    // A few minutes after a stop are still the walk.
+    expect(
+        _walks([..._min(20, 115), ..._min(2, 0), ..._min(5, 115)])
+            .value!
+            .single
+            .durationMin,
+        27);
   });
 
   test('a heart rate seen in under half the minutes is no average', () {
@@ -127,5 +143,19 @@ void main() {
     expect(walk(1), isEmpty);
     expect(walk(14), isEmpty);
     expect(walk(15).single.avgBpm, 95);
+
+    // Bursts after the walk do not count towards its minutes.
+    final steps = [
+      ..._min(40, 115),
+      for (var i = 0; i < 30; i++) ...[0, 0, 110],
+      ..._min(5, 115),
+    ];
+    final w = autoDetectWalks(
+      minuteTs: [for (var i = 0; i < steps.length; i++) _t0 + i * 60],
+      minuteSteps: steps,
+      hrTs: [for (var i = 0; i < 20; i++) _t0 + i * 60],
+      hrBpm: List.filled(20, 95),
+    ).value!;
+    expect(w.single.durationMin, 40);
   });
 }

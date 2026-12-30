@@ -579,8 +579,9 @@ const int kMinWalkMin = 20;
 const int kMaxSlowWalkMin = 2;
 
 /// Least share of a walk's minutes that must be brisk (%), so that short bursts
-/// joined by pauses (housework, a shop) are not a walk. Bursts right before or
-/// after a real walk are cut off until it holds. ESTIMATE.
+/// joined by pauses (housework, a shop) are not a walk. A walk also starts and
+/// ends on a run of brisk minutes longer than the pause beside it, which cuts
+/// off bursts right before or after it. ESTIMATE.
 const int kMinBriskPct = 75;
 
 /// Opt-in walk suggestions from MEASURED steps. [autoDetectWorkouts] needs 45%
@@ -613,15 +614,27 @@ Metric<List<DetectedWorkout>> autoDetectWalks({
   void close() {
     final c = chain;
     chain = [];
+    // Whether the brisk run at [k], read in direction [d], is no longer than the
+    // pause after it.
+    bool burst(int k, int d) {
+      var run = 1;
+      for (var e = k + d; e >= 0 && e < c.length; e += d, run++) {
+        final step = (c[e] - c[e - d]).abs();
+        if (step > 1) return run < step;
+      }
+      return false;
+    }
+
     // The longest stretch that is brisk enough.
     // shortcut: one walk per chain, so of two walks joined only by bursts the
     // longer is offered; return every stretch if that turns out to matter.
     int? a, b;
     for (var i = 0; i + kMinWalkMin <= c.length; i++) {
+      if (burst(i, 1)) continue;
       for (var j = c.length - 1; j - i + 1 >= kMinWalkMin; j--) {
         final span = c[j] - c[i] + 1;
         if (a != null && span <= c[b!] - c[a] + 1) break;
-        if ((j - i + 1) * 100 < span * kMinBriskPct) continue;
+        if ((j - i + 1) * 100 < span * kMinBriskPct || burst(j, -1)) continue;
         a = i;
         b = j;
         break;
@@ -631,10 +644,8 @@ Metric<List<DetectedWorkout>> autoDetectWalks({
     final walk = c.sublist(a, b! + 1);
     final minutes = walk.last - walk.first + 1;
     final start = minuteTs[walk.first], end = minuteTs[walk.last] + 60;
-    if (excludeSpans.any((s) =>
-        AutoWorkoutDetector._overlaps(start, end, s.startSec, s.endSec))) {
-      return;
-    }
+    // Touching is not overlapping: [end] is the first second after the walk.
+    if (excludeSpans.any((s) => start < s.endSec && s.startSec < end)) return;
     var sum = 0, count = 0, peak = 0;
     final hrMinutes = <int>{};
     for (var i = 0; i < hrTs.length; i++) {
