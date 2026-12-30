@@ -264,7 +264,8 @@ List<int>? _steadyBreathingWindows(
 /// the motion sensor sees ([breathingCoherentWindows]), or null. Coherence says
 /// the breathing line is real, not how much jitter rides on it, so the noise
 /// share of the windows kept still has to be under the same ceiling
-/// ([troughNoiseShare]).
+/// ([troughNoiseShare]), and a steady alternation under its own
+/// ([kAlternationShareCeiling]).
 ({List<double> rmssds, bool byBreathing, String note})? _motionConfirmedWindows(
     SleepMotion motion,
     List<int> idx,
@@ -297,6 +298,9 @@ List<int>? _steadyBreathingWindows(
   final share = troughNoiseShare(sums,
       lattice: () => _onCoarseLattice(diffRuns, sums.ssd / sums.nd));
   if (share == null || share >= kNnDiffNoiseShareCeiling) return null;
+  // The trough does not see a line at half the beat rate, however tall.
+  final alternation = alternationShare(diffRuns);
+  if (alternation == null || alternation >= kAlternationShareCeiling) return null;
   return (
     rmssds: [
       for (var i = 0; i < idx.length; i++)

@@ -8,8 +8,8 @@
   the night blank, the breathing rate is read off the wrist and the 5-min
   windows whose RR moves in step with it are published at floor confidence
   (`breathingCoherentWindows`), as long as jitter stays under the existing
-  noise ceiling (`troughNoiseShare`) and the breathing carries its part of the
-  RMSSD. At a sleeping HR in the 40s, breathing sits close to half the beat
+  noise ceiling (`troughNoiseShare`), the breathing carries its part of the
+  RMSSD, and a steady alternation does not (`alternationShare`). At a sleeping HR in the 40s, breathing sits close to half the beat
   rate and reads as jitter on the beats alone. **Output change:** some refused
   nights now carry a session RMSSD. A night that published before keeps its
   exact value, and without `motion` nothing changes. `hrv.freq` moves to

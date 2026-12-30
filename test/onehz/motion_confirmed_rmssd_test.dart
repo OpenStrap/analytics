@@ -119,6 +119,18 @@ void main() {
     }
   });
 
+  test('a steady alternation under strong breathing stays refused', () {
+    // Breathing alone gives ~86 ms and carries a third of the RMSSD², enough
+    // for its own floor; the alternation makes it ~148.
+    for (final side in [60.0, 35.0]) {
+      final n = _night(
+          (p, b, r) =>
+              1430 + 70 * math.sin(p) + (b.isEven ? side : -side) + _gauss(r) * 5,
+          breaths: 14);
+      expect(_run(n, motion: n.motion).present, isFalse, reason: '±$side ms');
+    }
+  });
+
   // Beat number where window 44 of 72 starts, at ~1430 ms a beat.
   const late = 44 * 300 * 1000 ~/ 1430;
 

@@ -350,6 +350,13 @@ const double kBreathingCoherenceFloor = 0.3;
 /// 0.18–0.32; an alternation twice the size of the breathing reads under 0.1.
 const double kBreathingShareFloor = 0.15;
 
+/// Most of the RMSSD² a steady beat-to-beat alternation may supply on a night
+/// published on its motion ([alternationShare]). ESTIMATE: ours. At 0.2 it adds
+/// at most 12 % to the RMSSD. 290 real nights the beats alone clear read 0.01 to
+/// 0.07, the 8 published on motion 0.02 to 0.11.
+const double kAlternationShareCeiling = 0.2;
+
+const int _altBlock = 32; // beats
 const int _cohSeg = 60, _cohHop = 30, _cohSegs = 9; // 9 segments = 300 s
 const int _cohMinWindows = 12;
 // 8..30 breaths/min, 1 apart; the outer two only bound the peak.
@@ -430,6 +437,31 @@ List<int>? breathingCoherentWindows(
   return median([for (final w in keep) shares[w]!])! < kBreathingShareFloor
       ? null
       : keep;
+}
+
+/// Share of the mean squared successive difference in [diffRuns] that a steady
+/// beat-to-beat alternation supplies; null with no run of [_altBlock].
+///
+/// Per block, the differences are averaged with their sign flipped every beat:
+/// an alternation of any size survives whole and everything slower or faster
+/// than half the beat rate cancels, so its square over the block's own mean
+/// square is the alternation's share. Breathing within about one cycle a block
+/// of half the beat rate reads as alternation too: there the two look the same.
+double? alternationShare(List<List<double>> diffRuns) {
+  var alt = 0.0, all = 0.0;
+  for (final r in diffRuns) {
+    for (var o = 0; o + _altBlock <= r.length; o += _altBlock) {
+      var a = 0.0, e = 0.0;
+      for (var i = 0; i < _altBlock; i++) {
+        final d = r[o + i];
+        a += i.isEven ? d : -d;
+        e += d * d;
+      }
+      alt += a * a / _altBlock;
+      all += e;
+    }
+  }
+  return all > 0 ? alt / all : null;
 }
 
 /// Null when the window is not still, or holds too few samples or beats.
