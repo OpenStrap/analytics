@@ -330,17 +330,24 @@ class Calories {
   static const double activeMetFloor = 1.5;
 
   /// The share of [metPerMin] that is activity, in MET-minutes: the sum of
-  /// what each minute has above [activeMetFloor]. Rest adds nothing.
+  /// what each minute has above [activeMetFloor]. Rest adds nothing, and
+  /// neither does a value that is not a number: it is no reading.
   static double activeMetMinutes(Iterable<double> metPerMin) => metPerMin.fold(
-      0.0, (s, m) => m > activeMetFloor ? s + m - activeMetFloor : s);
+      0.0,
+      (s, m) => m.isFinite && m > activeMetFloor ? s + m - activeMetFloor : s);
 
   /// Active energy (kcal) of [activeMetMinutes] for a [weightKg] wearer, off a
   /// device's own per-minute MET. 1 MET is 3.5 ml O2/kg/min at 5 kcal per
   /// litre (ACSM), so 0.0175 kcal/kg per MET-minute; nothing is fitted. Null
-  /// without a plausible weight, never a default one.
+  /// without a plausible weight, never a default one, and for a total that is
+  /// negative or not a number.
   static double? activeKcalFromMetMinutes(
           double activeMetMinutes, double? weightKg) =>
-      weightKg == null || !weightKg.isFinite || weightKg <= 0
+      weightKg == null ||
+              !weightKg.isFinite ||
+              weightKg <= 0 ||
+              !activeMetMinutes.isFinite ||
+              activeMetMinutes < 0
           ? null
           : activeMetMinutes * 0.0175 * weightKg;
 
