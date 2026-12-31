@@ -62,6 +62,7 @@ Grouped by family (subdirectory under `lib/src/onehz/`). File paths are relative
 | `hrvFreq` | `clinical/hrv_freq.dart` | LF/HF via Lomb-Scargle periodogram on native (unevenly-sampled) beat times | Laguna, Moody & Mark 1998; Bigger 1992 |
 | `decelerationCapacity` / `accelerationCapacity` | `clinical/prsa.dart` | Phase-rectified signal averaging (DC/AC) | Bauer et al. 2006 |
 | `nocturnalRhr` / `hrDip` | `clinical/nocturnal.dart` | nocturnal resting HR + internal HR-dip classification rule, ESTIMATE with low confidence | Avram 2019; Dial 2025 support nocturnal RHR only; HR-dip bands are unvalidated |
+| `beatBackedHr` | `clinical/nocturnal.dart` | drops HR readings with no heartbeats behind them before the nocturnal RHR reads them | — (internal rule, ESTIMATE) |
 | `illnessCusum` | `clinical/illness_cusum.dart` | One-sided Page CUSUM (green/yellow/red) over standardised nightly RHR; the recovery clause and thresholds are internal rules, not NightSignal | Page 1954; Hawkins & Olwell 1998 |
 | `readinessLnRmssd` | `clinical/readiness_lnrmssd.dart` | ln(RMSSD) z-scored against a rolling prior-nights baseline | Plews et al. 2013 |
 | `cosinor` | `clinical/cosinor.dart` | Cosinor rhythmometry (MESOR/amplitude/acrophase) | Halberg & Nelson 1979 |

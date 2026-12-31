@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+- `beatBackedHr`: the night's HR with the readings that have no heartbeats
+  behind them set to 0, so a loose band's false low stretch cannot become the
+  resting HR. Nights with few beats overall come back unchanged. Callers opt
+  in; edge needs a `kAlgoVersion` bump when it does.
+
 ### Changed
 - `sleepSessionRmssdDetail` takes an optional `motion` (`SleepMotion`, the 1 Hz
   wrist acceleration over the session). When every beat-only jitter test leaves
