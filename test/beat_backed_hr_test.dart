@@ -65,4 +65,30 @@ void main() {
     expect(beatBackedHr(const [], const [], n.rr, n.rrTs), isEmpty);
     expect(beatBackedHr(n.hr, n.ts, n.rr, const []), n.hr);
   });
+
+  // One beat a second, a share of them present: the last one that is under
+  // each limit and the first that is not.
+  List<double> run(bool Function(int s) beat, {bool glitch = false}) {
+    const n = 4 * 3600;
+    final at = [for (var s = 0; s < n; s++) if (beat(s)) s];
+    return beatBackedHr(
+        List.filled(n, 60), [for (var s = 0; s < n; s++) (_t0 + s).toDouble()],
+        [for (final _ in at) 1000, if (glitch) 65535],
+        [for (final s in at) (_t0 + s) * 1000, if (glitch) _t0 * 1000 + 5000]);
+  }
+
+  test('local share: under a quarter of the beats drops the reading', () {
+    // The window around 8000 is 7850..8150, 301 s: 75.25 s is a quarter.
+    bool rest(int s) => s < 7000 || s >= 9000;
+    expect(run((s) => rest(s) || (s >= 7950 && s < 8025))[8000], 0);
+    expect(run((s) => rest(s) || (s >= 7950 && s < 8026))[8000], 60);
+  });
+
+  test('night share: under half the beats leaves the night alone', () {
+    // 7200 s is half the night. Everything after the beats has none.
+    expect(run((s) => s < 7199)[14000], 60);
+    expect(run((s) => s < 7200)[14000], 0);
+    // A sentinel interval is not beat-time and cannot tip it over.
+    expect(run((s) => s < 7199, glitch: true)[14000], 60);
+  });
 }

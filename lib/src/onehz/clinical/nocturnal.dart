@@ -162,7 +162,8 @@ const double kBeatBackingMinNightShare = 0.5;
 ///
 /// [tsSec] is parallel to [hr] and ascending; [rrMs] / [rrTsMs] are the raw
 /// beats on the same clock, in any order. A night with too few beats overall
-/// comes back unchanged. The three constants are an internal rule, ESTIMATE:
+/// comes back unchanged, and an interval no heart makes is not counted.
+/// The three constants are an internal rule, ESTIMATE:
 /// ordinary five-minute windows are mostly filled by their beats, the bad ones
 /// almost empty.
 List<double> beatBackedHr(List<double> hr, List<double> tsSec,
@@ -176,7 +177,8 @@ List<double> beatBackedHr(List<double> hr, List<double> tsSec,
   // beatMs[i] = beat time that ended before second i of the night.
   final beatMs = List<double>.filled(span + 1, 0);
   for (var i = 0; i < rrMs.length; i++) {
-    if (!rrMs[i].isFinite || !rrTsMs[i].isFinite || rrMs[i] <= 0) continue;
+    // The bounds `rrCoverage` counts beat-time by: past them it is a glitch.
+    if (!rrTsMs[i].isFinite || !(rrMs[i] >= 300 && rrMs[i] <= 2400)) continue;
     final s = (rrTsMs[i] / 1000).floor() - t0;
     if (s >= 0 && s < span) beatMs[s + 1] += rrMs[i];
   }
