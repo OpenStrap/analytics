@@ -120,8 +120,16 @@ double locomotionConfidence(MotionSummaryWindow w) {
 double windowSteps(MotionSummaryWindow w, {double windowSeconds = 10.0}) =>
     w.cadenceHz * windowSeconds * locomotionConfidence(w);
 
-/// Estimated steps over a sequence of summary windows (e.g. a day).
-double summarySteps(Iterable<MotionSummaryWindow> windows,
-        {double windowSeconds = 10.0}) =>
-    windows.fold<double>(
-        0.0, (a, w) => a + windowSteps(w, windowSeconds: windowSeconds));
+/// Estimated steps over a sequence of summary windows (e.g. a day), or null
+/// when there are none — no summary is absent data, not a measured zero. A day
+/// of supplied windows whose estimates are all zero still totals a real `0.0`.
+double? summarySteps(Iterable<MotionSummaryWindow> windows,
+    {double windowSeconds = 10.0}) {
+  var total = 0.0;
+  var any = false;
+  for (final w in windows) {
+    any = true;
+    total += windowSteps(w, windowSeconds: windowSeconds);
+  }
+  return any ? total : null;
+}

@@ -72,10 +72,29 @@ void main() {
   });
 
   test('day-total estimate matches the reference step model within 2%', () {
-    final our = summarySteps(golden.map(_win));
+    final our = summarySteps(golden.map(_win))!;
     final ref =
         golden.fold<double>(0, (a, g) => a + (g['refSteps'] as num).toDouble());
     expect((our - ref).abs() / ref, lessThan(0.02),
         reason: 'our=$our ref=$ref');
+  });
+
+  test('abstains on no summary: empty is null, a measured zero is 0', () {
+    expect(summarySteps(const []), isNull);
+    // a supplied non-gait window is a real, measured zero — not absent.
+    const still = MotionSummaryWindow(
+        cadenceHz: 0.9,
+        gaitFraction: 0.0,
+        strideAmpFraction: 0.0,
+        totalAmplitudeMg: 0,
+        accelStdMg: 0,
+        nonGaitAmpFraction: 0,
+        nonGaitFreqHz: 0,
+        activeSeconds: 0,
+        freqBinHigh: 0,
+        freqBinMid: 0,
+        regular: false);
+    expect(summarySteps(const [still]), isNotNull);
+    expect(summarySteps(const [still]), closeTo(0.0, 0.5));
   });
 }
