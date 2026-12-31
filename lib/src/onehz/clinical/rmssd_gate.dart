@@ -327,3 +327,273 @@ List<int>? steadyBreathingFrom({
   final noise = 1.1 * 6 * floor / _hann128Sq * nAll;
   return noise < kNnDiffNoiseShareCeiling * sq ? keep : null;
 }
+
+/// The wrist's 1 Hz acceleration (g) over the sleep session, parallel lists.
+/// A second reading of exactly (0, 0, 0) is an absent sample, not a still wrist.
+class SleepMotion {
+  final List<int> tsSec;
+  final List<double> ax, ay, az;
+  const SleepMotion(this.tsSec, this.ax, this.ay, this.az);
+}
+
+/// Magnitude-squared coherence a window, and the median window, must reach.
+/// ESTIMATE: ours. Unrelated series read ~1/9 over the nine segments of a
+/// window. On 38 real nights from 8 straps the median window read 0.42–0.92;
+/// the same nights with their beats replaced by white jitter, or by a rhythm
+/// locked to the beat at 0.42 cycles, read 0.05–0.16.
+const double kBreathingCoherenceFloor = 0.3;
+
+/// Median share of a window's RMSSD² the in-step breathing must account for.
+/// ESTIMATE: ours, about half of what a clean night reads. It never nears 1:
+/// a breathing rate that wanders inside a minute leaves the single frequency
+/// tested. Of the 27 nights in that set the beat-only gate publishes, 26 read
+/// 0.18–0.32; an alternation twice the size of the breathing reads under 0.1.
+const double kBreathingShareFloor = 0.15;
+
+/// Most of the RMSSD² a steady beat-to-beat alternation may supply on a night
+/// published on its motion ([alternationShare]). ESTIMATE: ours. At 0.2 it adds
+/// at most 12 % to the RMSSD. 290 real nights the beats alone clear read 0.01 to
+/// 0.07, the 8 published on motion 0.02 to 0.11.
+const double kAlternationShareCeiling = 0.2;
+
+const int _altBlock = 32; // beats
+const int _cohSeg = 60, _cohHop = 30, _cohSegs = 9; // 9 segments = 300 s
+const int _cohMinWindows = 12;
+// 8..30 breaths/min, 1 apart; the outer two only bound the peak.
+final List<double> _cohHz = [for (var b = 8; b <= 30; b++) b / 60];
+double _cohHann(double t) => 0.5 - 0.5 * math.cos(2 * math.pi * t / _cohSeg);
+final List<List<(double, double)>> _cohBasis = [
+  for (final f in _cohHz)
+    [
+      for (var i = 0; i < _cohSeg; i++)
+        (
+          _cohHann(i.toDouble()) * math.cos(2 * math.pi * f * i),
+          _cohHann(i.toDouble()) * math.sin(2 * math.pi * f * i)
+        )
+    ]
+];
+
+/// Which 5-min windows of a session hold beats that move in step with the
+/// breathing the motion sensor sees; null unless the night as a whole does.
+///
+/// The chest moves the wrist at the breathing rate, and respiratory sinus
+/// arrhythmia (Hirsch & Bishop 1981) moves the RR interval at the same rate
+/// with a steady phase. So per window the breathing rate is read off the
+/// acceleration alone, and the RR series is asked, at that one frequency,
+/// whether its phase follows the motion's (Welch-averaged coherence). Beat
+/// timing jitter, alternation and rhythms tied to the beat know nothing of the
+/// wrist, so they stay at chance even when their rate happens to match.
+///
+/// Coherence at the breathing rate says nothing about what else is in the
+/// window: a detector alternating between two beat positions on top of real
+/// breathing is coherent too, and would own the RMSSD. So the in-step breathing
+/// also has to carry its part of the squared differences
+/// ([kBreathingShareFloor]), across the night and in the windows kept.
+///
+/// [windows] holds, by window index, the raw beats (beat-end second from the
+/// window's start, RR ms) and the window's RMSSD. Ceiling: a sensor whose beat
+/// times are themselves shifted by breathing motion would be coherent too.
+List<int>? breathingCoherentWindows(
+  SleepMotion motion,
+  Map<int, ({List<double> tSec, List<double> rrMs, double rmssd})> windows, {
+  required int startSec,
+}) {
+  final n = motion.tsSec.length;
+  if (motion.ax.length != n || motion.ay.length != n || motion.az.length != n) {
+    return null;
+  }
+  // Window -> second of the window -> sample index.
+  final at = <int, Int32List>{};
+  for (var i = 0; i < n; i++) {
+    final s = motion.tsSec[i] - startSec;
+    final x = motion.ax[i], y = motion.ay[i], z = motion.az[i];
+    if (s < 0 || !windows.containsKey(s ~/ 300)) continue;
+    if (!(x.isFinite && y.isFinite && z.isFinite)) continue;
+    if (x == 0 && y == 0 && z == 0) continue;
+    (at[s ~/ 300] ??= Int32List(300)..fillRange(0, 300, -1))[s % 300] = i;
+  }
+  final axes = [motion.ax, motion.ay, motion.az];
+  final coherence = <int, double>{};
+  final shares = <int, double>{};
+  for (final e in at.entries) {
+    final c = _windowCoherence(axes, e.value, windows[e.key]!);
+    final rmssd = windows[e.key]!.rmssd;
+    if (c == null || rmssd <= 0) continue;
+    coherence[e.key] = c.coherence;
+    shares[e.key] = c.msd / (rmssd * rmssd);
+  }
+  if (coherence.length < _cohMinWindows) return null;
+  if (median(coherence.values.toList())! < kBreathingCoherenceFloor) return null;
+  if (median(shares.values.toList())! < kBreathingShareFloor) return null;
+  final keep = [
+    for (final e in coherence.entries)
+      // Half the floor for one window: a single share is noisy, and asking for
+      // the whole of it would pick the windows with the lowest RMSSD.
+      if (e.value >= kBreathingCoherenceFloor &&
+          shares[e.key]! >= kBreathingShareFloor / 2)
+        e.key
+  ]..sort();
+  if (keep.length < _cohMinWindows) return null;
+  return median([for (final w in keep) shares[w]!])! < kBreathingShareFloor
+      ? null
+      : keep;
+}
+
+/// Share of the mean squared successive difference in [diffRuns] that a steady
+/// beat-to-beat alternation supplies; null when runs shorter than [_altBlock]
+/// hold more than half of it.
+///
+/// Per block, the differences are averaged with their sign flipped every beat:
+/// an alternation of any size survives whole and everything slower or faster
+/// than half the beat rate cancels, so its square over the block's own mean
+/// square is the alternation's share. Breathing within about one cycle a block
+/// of half the beat rate reads as alternation too: there the two look the same.
+double? alternationShare(List<List<double>> diffRuns) {
+  var alt = 0.0, all = 0.0, unread = 0.0, total = 0.0;
+  for (final r in diffRuns) {
+    final sq = r.fold(0.0, (s, d) => s + d * d);
+    total += sq;
+    if (r.length < _altBlock) {
+      unread += sq;
+      continue;
+    }
+    // The last block ends on the run's last difference, overlapping the one
+    // before it, so the tail is read at the same length as the rest.
+    for (var b = 0; b < r.length; b += _altBlock) {
+      final o = math.min(b, r.length - _altBlock);
+      var a = 0.0, e = 0.0;
+      for (var i = 0; i < _altBlock; i++) {
+        final d = r[o + i];
+        a += i.isEven ? d : -d;
+        e += d * d;
+      }
+      alt += a * a / _altBlock;
+      all += e;
+    }
+  }
+  return all > 0 && unread <= total / 2 ? alt / all : null;
+}
+
+/// Null when the window is not still, or holds too few samples or beats.
+/// `msd` is what the in-step breathing alone adds to the window's mean squared
+/// successive difference (ms²).
+({double coherence, double msd})? _windowCoherence(
+    List<List<double>> axes,
+    Int32List sample,
+    ({List<double> tSec, List<double> rrMs, double rmssd}) beats) {
+  // Per axis and segment, the acceleration less its mean (absent = 0).
+  final seg = [for (final _ in axes) <Float64List>[]];
+  for (var s = 0; s < _cohSegs; s++) {
+    final o = s * _cohHop;
+    for (var c = 0; c < axes.length; c++) {
+      var sum = 0.0, k = 0;
+      for (var i = 0; i < _cohSeg; i++) {
+        if (sample[o + i] < 0) continue;
+        sum += axes[c][sample[o + i]];
+        k++;
+      }
+      if (k < _cohSeg - 2) return null;
+      final v = Float64List(_cohSeg);
+      for (var i = 0; i < _cohSeg; i++) {
+        if (sample[o + i] < 0) continue;
+        v[i] = axes[c][sample[o + i]] - sum / k;
+        if (v[i].abs() > 0.05) return null; // the wrist moved
+      }
+      seg[c].add(v);
+    }
+  }
+  (double, double) dft(Float64List v, int f) {
+    var re = 0.0, im = 0.0;
+    for (var i = 0; i < _cohSeg; i++) {
+      re += v[i] * _cohBasis[f][i].$1;
+      im -= v[i] * _cohBasis[f][i].$2;
+    }
+    return (re, im);
+  }
+
+  // The breathing rate: the strongest line on any one axis.
+  var bestAxis = 0, bestF = 1, best = -1.0;
+  for (var c = 0; c < axes.length; c++) {
+    for (var f = 1; f < _cohHz.length - 1; f++) {
+      var p = 0.0;
+      for (final v in seg[c]) {
+        final (re, im) = dft(v, f);
+        p += re * re + im * im;
+      }
+      if (p > best) (best, bestAxis, bestF) = (p, c, f);
+    }
+  }
+  // Per segment, the beats: time from its start and Hann-weighted RR.
+  final rrSeg = <({List<double> t, List<double> v})>[];
+  for (var s = 0; s < _cohSegs; s++) {
+    final o = (s * _cohHop).toDouble();
+    final t = <double>[], v = <double>[];
+    for (var i = 0; i < beats.tSec.length; i++) {
+      if (beats.tSec[i] < o || beats.tSec[i] >= o + _cohSeg) continue;
+      t.add(beats.tSec[i] - o);
+      v.add(beats.rrMs[i]);
+    }
+    if (t.length < 20) return null;
+    final m = mean(v)!;
+    for (var i = 0; i < v.length; i++) {
+      v[i] = (v[i] - m) * _cohHann(t[i]);
+    }
+    rrSeg.add((t: t, v: v));
+  }
+  (double, double) rrDft(({List<double> t, List<double> v}) x, double f) {
+    var re = 0.0, im = 0.0;
+    for (var i = 0; i < x.t.length; i++) {
+      final a = 2 * math.pi * f * x.t[i];
+      re += x.v[i] * math.cos(a);
+      im -= x.v[i] * math.sin(a);
+    }
+    return (re, im);
+  }
+
+  final breath = _cohHz[bestF];
+  var xr = 0.0, xi = 0.0, pr = 0.0, pm = 0.0;
+  for (var s = 0; s < _cohSegs; s++) {
+    final (re, im) = rrDft(rrSeg[s], breath);
+    final (mr, mi) = dft(seg[bestAxis][s], bestF);
+    xr += re * mr + im * mi;
+    xi += im * mr - re * mi;
+    pr += re * re + im * im;
+    pm += mr * mr + mi * mi;
+  }
+  if (pr <= 0 || pm <= 0) return null;
+
+  // A sine of amplitude A at f adds 2A²·sin²(πf·RR) to the mean squared
+  // successive difference; the Hann sum over the beats scales |X| back to A/2.
+  var h2 = 0.0;
+  for (final x in rrSeg) {
+    var h = 0.0;
+    for (final t in x.t) {
+      h += _cohHann(t);
+    }
+    h2 += h * h;
+  }
+  final g = math.sin(math.pi * breath * mean(beats.rrMs)! / 1000);
+  final coh = (xr * xr + xi * xi) / (pr * pm);
+  return (
+    coherence: coh,
+    msd: coh * 4 * pr / h2 * 2 * g * g,
+  );
+}
+
+/// White-noise share with the floor read off the LOWEST stretch of the band
+/// (5 bins) rather than its median. A slow heart's breathing line is broad and
+/// its low-frequency swings reach into the band, so the median sits on signal,
+/// not on the floor. The lowest stretch of a noisy curve reads below its mean;
+/// 1.1 puts it back, as in [steadyBreathingFrom]. ~1 for pure jitter.
+double? troughNoiseShare(NoiseShareSums s,
+    {required bool Function() lattice, int minSegments = 20}) {
+  if (s.segs < minSegments || s.ssd == 0 || s.wsd == 0 || lattice()) return null;
+  if (s.pSum * s.pSum / s.p2Sum < 0.75 * minSegments) return null;
+  var low = double.infinity;
+  for (var k = kNoiseLoBin; k + 5 <= kNoiseHiBin + 1; k++) {
+    low = math.min(low, mean(s.psd.sublist(k, k + 5))!);
+  }
+  final floor = 1.1 * low / s.segs / _noiseHannSq;
+  final vetted = s.wsd / s.wsum, all = s.ssd / s.nd;
+  return 1 - (vetted - 2 * floor) / math.max(vetted, all);
+}
