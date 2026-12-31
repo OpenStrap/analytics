@@ -391,6 +391,16 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
     files: ['lib/src/onehz/motion/reps.dart'],
   ),
   GroupDecl(
+    id: 'activity.cadence_steps',
+    kind: GroupKind.algorithm,
+    counter: 1,
+    members: ['summarySteps', 'windowSteps', 'MotionSummaryWindow'],
+    files: [
+      'lib/src/onehz/motion/cadence_steps.dart',
+      'lib/src/onehz/motion/_locomotion_model.dart',
+    ],
+  ),
+  GroupDecl(
     id: 'activity.vo2max_standing',
     kind: GroupKind.algorithm,
     counter: 1,
