@@ -21,7 +21,7 @@ void main() {
     // 3 (RSA respiratory rate at a low heart rate).
     const since = {
       'found.core': 3,
-      'hrv.freq': 3,
+      'hrv.freq': 4, // 4: motion-confirmed breathing (abstention)
       'sleep.stage': 6, // 6: band night-end trim allows STILL that ends awake
       'night.rhythm': 3,
     };
