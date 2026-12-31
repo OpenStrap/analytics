@@ -25,6 +25,7 @@ export 'src/onehz/foundations/fusion.dart';
 
 // Tier-1 clinical.
 export 'src/onehz/clinical/hrv_time.dart';
+export 'src/onehz/clinical/rmssd_gate.dart' show SleepMotion;
 export 'src/onehz/clinical/hrv_freq.dart';
 export 'src/onehz/clinical/prsa.dart';
 export 'src/onehz/clinical/nocturnal.dart';

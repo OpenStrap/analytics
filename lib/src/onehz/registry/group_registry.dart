@@ -190,7 +190,7 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
   GroupDecl(
     id: 'hrv.freq',
     kind: GroupKind.algorithm,
-    counter: 3, // 3: low-HR RMSSD gate reads an unbroken stream (abstention)
+    counter: 4, // 4: a refused session RMSSD can be confirmed by wrist motion (abstention)
     members: ['hrvFreq'],
     api: [
       'nightHrvShape',
