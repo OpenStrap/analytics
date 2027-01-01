@@ -129,10 +129,23 @@ void main() {
     expect(resilience(away).note, 'need_baseline:have=1,need=7');
   });
 
-  test('later days do not change an earlier answer', () {
-    final all = run(30, (d) => day(d, asleep: 6 + (d % 4) / 2));
-    final then = resilience(all.sublist(0, 20)).value!;
-    expect(resilience(all.sublist(0, 20)).value!.toJson(), then.toJson());
+  test('thin days do not move the daytime normal', () {
+    final full = run(30, day);
+    final thin = [
+      for (final d in full)
+        d.day < 16 && d.day.isOdd
+            ? day(d.day, readings: List.filled(5, 90))
+            : d,
+    ];
+    final r = resilience(thin).value!;
+    expect(r.stressed, 0);
+    expect(r.calm, 0);
+  });
+
+  test('days too old to matter do not matter, order does', () {
+    final all = run(120, (d) => day(d, asleep: 6 + (d % 4) / 2, hrv: 45.0 + d % 7));
+    final old = [for (final d in all) d.day < 40 ? day(d.day, hrv: 20) : d];
+    expect(resilience(old).value!.toJson(), resilience(all).value!.toJson());
     expect(() => resilience(all.reversed.toList()), throwsArgumentError);
   });
 
@@ -151,6 +164,18 @@ void main() {
       expect(of(v), closeTo(5, 0.1));
       // five minutes of nonsense near waking
       expect(of((s) => s >= 27000 && s < 27300 ? 45 : v(s)), closeTo(5, 0.1));
+    });
+
+    test('moves with the low', () {
+      expect(of((s) => 50 + (s - 6 * 3600).abs() / 1800), closeTo(2, 0.1));
+    });
+
+    test('a few beats alone in a gap are not the low', () {
+      expect(
+          of((s) => s > 5 * 3600 && s < 7 * 3600
+              ? (s >= 21600 && s < 21900 ? 40 : 0)
+              : 50 + (s - 3 * 3600).abs() / 1800),
+          closeTo(5, 0.1));
     });
 
     test('absent when most of the night has no heart rate', () {

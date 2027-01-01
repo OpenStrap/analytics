@@ -182,7 +182,7 @@ class Resilience {
 /// part is left out, never filled in. Absent with `need_baseline` below
 /// [resilienceMinDays] complete days.
 Metric<Resilience> resilience(List<ResilienceDay> days) {
-  const inputs = ['rr', 'accel', 'sleep'];
+  const inputs = ['rr', 'hr', 'sleep'];
   if (!isStrictlyAscending(days.length, (i) => days[i].day)) {
     throw ArgumentError('days must be ascending');
   }
@@ -262,8 +262,8 @@ ResilienceDayParts? _dayParts(List<ResilienceDay> days, int at) {
     final o = days[i], age = d.day - o.day;
     if (age >= _ownNights) break;
     if (age > 0 && age <= _normalReach && usual.length < _normalDays) {
-      final m = median(o.daytimeRmssdMs.where(_ok).toList());
-      if (m != null) usual.add(m);
+      final v = o.daytimeRmssdMs.where(_ok).toList();
+      if (v.length >= _minReadings) usual.add(median(v)!);
     }
     if (_ok(o.restingHr)) rhr.add(o.restingHr!);
     if (_ok(o.nightRmssdMs)) {
@@ -323,14 +323,16 @@ double? settledHours({
   }
   if (seen.isEmpty || seen.length < 0.6 * (wakeSec - onsetSec)) return null;
   final mid = {for (final e in bins.entries) e.key: median(e.value)!};
-  var low = 0;
+  int? low;
   var lowest = double.infinity;
   for (final k in mid.keys.toList()..sort()) {
-    final v = mean([for (var j = k - 3; j <= k + 3; j++) mid[j]].nonNulls.toList())!;
+    final near = [for (var j = k - 3; j <= k + 3; j++) mid[j]].nonNulls.toList();
+    if (near.length < 4) continue; // too little round it to trust a low
+    final v = mean(near)!;
     if (v < lowest) {
       lowest = v;
       low = k;
     }
   }
-  return (wakeSec - onsetSec - low * binSec) / 3600;
+  return low == null ? null : (wakeSec - onsetSec - low * binSec) / 3600;
 }
