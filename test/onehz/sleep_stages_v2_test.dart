@@ -1,6 +1,9 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:openstrap_analytics/onehz.dart';
+import 'package:openstrap_analytics/src/onehz/sleep/sleep_stages_v2.dart'
+    show rebuildBeatTimes;
 import 'package:test/test.dart';
 
 const _t0 = 1700000000;
@@ -145,9 +148,67 @@ void main() {
         az: z,
         rrMs: d.rr,
         rrTsMs: d.rrTs);
-    expect(out, isNotNull);
-    expect(out!.where((l) => l == 'wake').length,
-        labels.where((l) => l == 'wake').length);
+    for (var i = 0; i < labels.length; i++) {
+      expect(out![i] == 'wake', labels[i] == 'wake');
+    }
+    expect(out!.toSet(), containsAll(['light', 'deep', 'rem']));
+  });
+
+  test('whole-second stamps are turned back into beat times, gaps kept', () {
+    final rr = Float64List.fromList(d.rr.sublist(0, 4000));
+    // Ten minutes missing after beat 2000.
+    final real = [
+      for (var i = 0; i < rr.length; i++)
+        d.rrTs[i] / 1000 - _t0 + (i < 2000 ? 0 : 600)
+    ];
+    final t = Float64List.fromList([for (final x in real) x.floorToDouble()]);
+    rebuildBeatTimes(t, rr);
+    for (var i = 1; i < t.length; i++) {
+      expect(t[i] - real[i], inInclusiveRange(-1.01, .51), reason: 'beat $i');
+      if (i == 2000) continue;
+      expect(t[i] - t[i - 1], closeTo(rr[i] / 1000, .04), reason: 'beat $i');
+    }
+    final exact = Float64List.fromList(real);
+    rebuildBeatTimes(exact, rr);
+    expect(exact, real);
+  });
+
+  test('impossible beats change nothing', () {
+    final rr = <double>[], rrTs = <double>[];
+    for (var i = 0; i < d.rr.length; i++) {
+      rr.addAll([d.rr[i], if (i % 50 == 0) 90]);
+      rrTs.addAll([d.rrTs[i], if (i % 50 == 0) d.rrTs[i] + 1]);
+    }
+    expect(
+        sleepStagesV2(
+            labels: labels,
+            onsetSec: _t0,
+            tsSec: d.ts,
+            hr: d.hr,
+            ax: d.ax,
+            ay: d.ay,
+            az: d.az,
+            rrMs: rr,
+            rrTsMs: rrTs),
+        _run(d, labels));
+  });
+
+  test('a label it does not know is left alone, one bad axis does not throw',
+      () {
+    final odd = [...labels]..fillRange(3000, 3060, 'nap');
+    expect(_run(d, odd)!.sublist(3000, 3060), everyElement('nap'));
+    expect(
+        sleepStagesV2(
+            labels: labels,
+            onsetSec: _t0,
+            tsSec: d.ts,
+            hr: d.hr,
+            ax: d.ax,
+            ay: List.filled(d.ts.length, double.nan),
+            az: d.az,
+            rrMs: d.rr,
+            rrTsMs: d.rrTs),
+        isNotNull);
   });
 
   test('columns of different lengths are refused', () {

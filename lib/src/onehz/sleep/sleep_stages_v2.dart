@@ -57,7 +57,7 @@ const List<(double, double)> _w = [
   (-0.3582, -0.2124), // median beat change over 2 min, 21 epochs
   (-0.3018, 0.06787), // HR spread squared
 ];
-const double _remBias = -1.6712, _deepBias = -3.5137;
+const double _remBias = -1.6712, _deepBias = -3.8137;
 
 // Breathing seen in a still wrist, REM only.
 const List<double> _breathW = [-0.1219, 0.02798, -0.2927, 0.02628];
@@ -76,7 +76,9 @@ const List<String> _names = ['light', 'deep', 'rem'];
 /// [labels] holds one entry per second from [onsetSec] ('wake', 'light', 'deep',
 /// 'rem', 'nrem' or 'unobserved'). Wake and unobserved seconds come back as they
 /// were. [tsSec], [hr], [ax], [ay], [az] are parallel 1 Hz rows (hr 0 = none,
-/// 0,0,0 = no movement reading); [rrTsMs] is the time each beat in [rrMs] ended.
+/// 0,0,0 = no movement reading); [rrTsMs] is the time each beat in [rrMs] ended,
+/// each beat once: two in one whole-second stamp may be the same length, so
+/// repeats cannot be told from real beats here.
 ///
 /// Null when the beats cover under [kStagesV2MinBeatCoverage] of the night, it
 /// is under an hour long, or nothing in it is asleep: keep the old labels.
@@ -103,16 +105,19 @@ List<String>? sleepStagesV2({
 
   final order = [
     for (var i = 0; i < rrMs.length; i++)
-      if (rrMs[i].isFinite && rrMs[i] > 0 && rrTsMs[i].isFinite) i
+      if (rrMs[i] >= 250 && rrMs[i] <= 2400 && rrTsMs[i].isFinite) i
   ]..sort((a, b) {
       final c = rrTsMs[a].compareTo(rrTsMs[b]);
       return c != 0 ? c : a.compareTo(b);
     });
   final bt = Float64List(order.length), rr = Float64List(order.length);
-  var covered = 0.0;
   for (var i = 0; i < order.length; i++) {
     bt[i] = rrTsMs[order[i]] / 1000 - onsetSec;
     rr[i] = rrMs[order[i]].roundToDouble();
+  }
+  rebuildBeatTimes(bt, rr);
+  var covered = 0.0;
+  for (var i = 0; i < bt.length; i++) {
     if (bt[i] >= 0 && bt[i] <= labels.length) covered += rr[i] / 1000;
   }
   if (covered < kStagesV2MinBeatCoverage * labels.length) return null;
@@ -129,9 +134,7 @@ List<String>? sleepStagesV2({
 
   final asleep = List<bool>.filled(n, false);
   for (var i = 0; i < n * _epoch; i++) {
-    if (labels[i] != 'wake' && labels[i] != 'unobserved') {
-      asleep[i ~/ _epoch] = true;
-    }
+    if (_isSleep(labels[i])) asleep[i ~/ _epoch] = true;
   }
   final at = [
     for (var i = 0; i < n; i++)
@@ -166,11 +169,18 @@ List<String>? sleepStagesV2({
   final tail = path.last;
   return [
     for (var i = 0; i < labels.length; i++)
-      labels[i] == 'wake' || labels[i] == 'unobserved'
-          ? labels[i]
-          : _names[i < n * _epoch ? stage[i ~/ _epoch] : tail]
+      _isSleep(labels[i])
+          ? _names[i < n * _epoch ? stage[i ~/ _epoch] : tail]
+          : labels[i]
   ];
 }
+
+bool _isSleep(String l) =>
+    l == 'light' || l == 'deep' || l == 'rem' || l == 'nrem';
+
+/// A movement reading: 0,0,0 is the band's "none".
+bool _read(double x, double y, double z) =>
+    (x != 0 || y != 0 || z != 0) && (x + y + z).isFinite;
 
 double _lnSigmoid(double x) =>
     x < 0 ? x - math.log(1 + math.exp(x)) : -math.log(1 + math.exp(-x));
@@ -212,6 +222,21 @@ int _lower(Float64List xs, double v) {
     xs[m] < v ? lo = m + 1 : hi = m;
   }
   return lo;
+}
+
+/// Stamps are often whole seconds, or off by part of a beat where two records
+/// meet. When few beats line up with their stamps, add the beats up instead and
+/// let the stamp only steer the run, or restart it after a gap.
+void rebuildBeatTimes(Float64List bt, Float64List rr) {
+  var line = 0;
+  for (var i = 1; i < bt.length; i++) {
+    if (((bt[i] - bt[i - 1]) * 1000 - rr[i]).abs() < 60) line++;
+  }
+  if (bt.length < 2 || line >= .8 * (bt.length - 1)) return;
+  for (var i = 1; i < bt.length; i++) {
+    final next = bt[i - 1] + rr[i] / 1000, off = bt[i] - next;
+    bt[i] = math.max(bt[i - 1], off.abs() > 1.5 ? bt[i] : next + .02 * off);
+  }
 }
 
 Float64List _nan(int n) => Float64List(n)..fillRange(0, n, double.nan);
@@ -355,7 +380,7 @@ void _fillHr(Float64List e, int onset, List<int> ts, List<num> hr) {
   for (var i = 0; i < ts.length; i++) {
     final k = ts[i] - onset;
     if (k < 0 || k >= n * _epoch) continue;
-    if (ax[i] == 0 && ay[i] == 0 && az[i] == 0) continue;
+    if (!_read(ax[i], ay[i], az[i])) continue;
     if (last != null && ts[i] - ts[last] == 1) {
       final x = ax[i] - ax[last], y = ay[i] - ay[last], z = az[i] - az[last];
       at.add(k ~/ _epoch);
@@ -498,7 +523,7 @@ List<Float64List> _breathing(int onset, List<int> ts, List<double> ax,
   for (var i = 0; i < ts.length; i++) {
     final k = ts[i] - onset;
     if (k < 0 || k >= total) continue;
-    if (ax[i] == 0 && ay[i] == 0 && az[i] == 0) continue;
+    if (!_read(ax[i], ay[i], az[i])) continue;
     for (var c = 0; c < 3; c++) {
       sec[c][k] = src[c][i];
     }

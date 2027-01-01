@@ -44,7 +44,7 @@ export 'cardio_stager.dart'
         windowRmssdRkForTest;
 export 'stage_ranges.dart';
 export 'hmm_stager.dart';
-export 'sleep_stages_v2.dart';
+export 'sleep_stages_v2.dart' hide rebuildBeatTimes;
 export 'cardio_row_cache.dart';
 export 'epoch_rows.dart';
 export 'causal_stager.dart';
