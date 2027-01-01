@@ -1,0 +1,120 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:openstrap_analytics/onehz.dart';
+import 'package:test/test.dart';
+
+final _fx = jsonDecode(
+        File('test/fixtures/daytime_stress.json').readAsStringSync())
+    as Map<String, dynamic>;
+
+List<double> _doubles(Object? l) =>
+    [for (final v in l as List) (v as num).toDouble()];
+
+final List<List<DaytimeBeatBlock>> _days = [
+  for (final d in _fx['days'] as List)
+    [
+      for (final b in d as List)
+        DaytimeBeatBlock.fromJson(b as Map<String, dynamic>)
+    ]
+];
+
+/// One simulated block with true RMSSD about [rmssd].
+List<DaytimeBeatBlock> _block(int start, double rmssd, int seed,
+    {double rr = 800}) {
+  final rng = math.Random(seed);
+  double gauss() =>
+      math.sqrt(-2 * math.log(1 - rng.nextDouble())) *
+      math.cos(2 * math.pi * rng.nextDouble());
+  final v = <double>[], t = <double>[];
+  for (var ms = start * 1000.0 + rr; ms < (start + 290) * 1000; ms += v.last) {
+    v.add(rr + rmssd / math.sqrt2 * gauss());
+    t.add(ms);
+  }
+  return daytimeBeatBlocks(v, t);
+}
+
+List<DaytimeBeatBlock> _day(int day, double Function(int i) rmssd) => [
+      for (var i = 0; i < 30; i++)
+        ..._block(day * 86400 + 36000 + i * 300, rmssd(i), day * 100 + i)
+    ];
+
+double _usual(int i) => 40 * math.exp(0.3 * math.sin(i / 3));
+
+void main() {
+  test('beat sums match the reference', () {
+    final b = _fx['beats'] as Map<String, dynamic>;
+    final e = b['expect'] as Map<String, dynamic>;
+    final got = daytimeBeatBlocks(_doubles(b['rr']), _doubles(b['ts'])).single;
+    expect(got.sumSq1, closeTo(e['s1'] as num, 1e-6));
+    expect(got.pairs1, e['n1']);
+    expect(got.sumSq2, closeTo(e['s2'] as num, 1e-6));
+    expect(got.pairs2, e['n2']);
+    expect(got.meanRrMs, closeTo(e['rr'] as num, 1e-6));
+  });
+
+  test('readings match the reference', () {
+    final got = daytimeStress(
+            baselineDays: _days.sublist(0, _days.length - 1),
+            today: _days.last)
+        .value!;
+    final want = (_fx['expect'] as List).cast<Map<String, dynamic>>();
+    expect(got.length, want.length);
+    for (var i = 0; i < got.length; i++) {
+      expect(got[i].startSec, want[i]['t']);
+      expect(got[i].level.index - 1, want[i]['level']);
+      expect(got[i].rmssdMs, closeTo(want[i]['rmssd'] as num, 1e-3));
+      expect(got[i].position, closeTo(want[i]['pos'] as num, 1e-4));
+      expect(got[i].confidence, closeTo(want[i]['conf'] as num, 1e-4));
+    }
+  });
+
+  final base = [for (var d = 0; d < 7; d++) _day(d, _usual)];
+
+  test('low HRV reads stressed, high reads calm, usual reads steady', () {
+    DaytimeStressLevel last(double rmssd) =>
+        daytimeStress(baselineDays: base, today: _day(9, (_) => rmssd))
+            .value!
+            .last
+            .level;
+    expect(last(15), DaytimeStressLevel.stressed);
+    expect(last(40), DaytimeStressLevel.steady);
+    expect(last(100), DaytimeStressLevel.calm);
+  });
+
+  test('a reading never changes when later blocks arrive', () {
+    final day = _day(9, _usual);
+    final all = daytimeStress(baselineDays: base, today: day).value!;
+    final early =
+        daytimeStress(baselineDays: base, today: day.sublist(0, 12)).value!;
+    for (var i = 0; i < early.length; i++) {
+      expect(early[i].toJson(), all[i].toJson());
+    }
+  });
+
+  test('abstains below seven days and on a day with no beats', () {
+    final short = daytimeStress(
+        baselineDays: base.sublist(0, 6), today: _day(9, _usual));
+    expect(short.value, isNull);
+    expect(short.note, 'need_baseline:have=6,need=7');
+    final empty = daytimeStress(baselineDays: base, today: const []);
+    expect(empty.value, isNull);
+    expect(empty.confidence, 0);
+  });
+
+  test('beats across a gap are not paired', () {
+    final b = daytimeBeatBlocks(
+        [800, 810, 800, 790], [1000, 1810, 60000, 60790]).single;
+    expect(b.pairs1, 2);
+    expect(b.pairs2, 0);
+    expect(b.sumSq1, 200);
+  });
+
+  test('blocks survive a json round trip', () {
+    final b = _days.first.first;
+    expect(DaytimeBeatBlock.fromJson(
+            jsonDecode(jsonEncode(b.toJson())) as Map<String, dynamic>)
+        .toJson(), b.toJson());
+  });
+}
