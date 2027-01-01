@@ -403,4 +403,72 @@ void main() {
     expect(drift, lessThanOrEqualTo(9)); // of 60
     expect(loud, lessThanOrEqualTo(9));
   });
+
+  test('late: the first late evening cannot move the range it is late for', () {
+    // Evening by evening, no range once passed may come back further out.
+    for (var seed = 1; seed <= 12; seed++) {
+      for (final o in [18, 21, 24, 27]) {
+        final body = nights(-8, 60, o, seed: seed);
+        for (var t = 12; t <= 45; t++) {
+          final was = CycleView(her(), t - 1, nights: body).next!;
+          if (t <= was.last) continue;
+          final v = CycleView(her(), t, nights: body);
+          expect(v.next, was, reason: 'seed $seed, ovulation $o, day $t');
+          expect(v.daysLate, t - was.last);
+          break;
+        }
+      }
+    }
+  });
+
+  test('the same start given twice is one period', () {
+    final v = CycleView(her(), 33);
+    final once = v.log.start(33, v);
+    expect(once.start(33, CycleView(once, 33)).periods.length,
+        once.periods.length);
+  });
+
+  test('a later start is kept, an end running over it stops before it', () {
+    final log = CycleLog(periods: const [
+      CyclePeriod(1, 31),
+      CyclePeriod(29, 33),
+    ]).settled(40);
+    expect([for (final p in log.periods) (p.start, p.end)], [(1, 28), (29, 33)]);
+  });
+
+  test('an end after today is today', () {
+    final log = CycleLog(periods: const [CyclePeriod(1, 9)]).settled(4);
+    expect(log.periods.single.end, 4);
+    expect(log.periodOn(5, 4), isNull);
+  });
+
+  test('a period from the future does not change the usual length', () {
+    final log = CycleLog(periods: const [
+      CyclePeriod(1, 3),
+      CyclePeriod(30, null),
+      CyclePeriod(90, 97),
+    ]);
+    expect(log.settled(50).periods.last.end, 32);
+  });
+
+  test('a period over for longer than the pause between two cannot go on', () {
+    final log = her();
+    expect(log.reopen(9).periods.last.end, isNull);
+    expect(log.reopen(10).periods.last.end, 6);
+    expect(log.reopen(10).stillGoingOn, isNull);
+  });
+
+  test('a day she confirmed bleeding after cannot be taken out', () {
+    final log = her().bled(4, 'light').bled(5, 'heavy');
+    final same = log.remove(4, 22);
+    expect(same.periods.last.end, 6);
+    expect(same.bleeding, log.bleeding);
+  });
+
+  test('a period cut short by a pause says nothing about her usual length', () {
+    final log = CycleLog(periods: const [CyclePeriod(1, 6), CyclePeriod(30, null)])
+        .withMode(CycleMode.none, 31);
+    expect(log.usualBleeding, 6);
+    expect(log.withMode(CycleMode.natural, 40).usualBleeding, 6);
+  });
 }

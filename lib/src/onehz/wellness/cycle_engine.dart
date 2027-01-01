@@ -128,11 +128,12 @@ class CycleLog {
 
   /// Usual bleeding length in days: the middle of her last six she ended
   /// herself, 5 before there is one, never more than the 8 that are ordinary
-  /// (FIGO; Munro et al. 2018).
+  /// (FIGO; Munro et al. 2018). One a pause cut short does not count.
   int get usualBleeding {
     final ended = [
       for (final p in periods)
-        if (p.end != null && !p.guessedEnd) p.end! - p.start + 1.0
+        if (p.end != null && !p.guessedEnd && p.end != pausedOn)
+          p.end! - p.start + 1.0
     ];
     if (ended.isEmpty) return 5;
     final m = median(ended.sublist(math.max(0, ended.length - 6)))!;
@@ -162,13 +163,23 @@ class CycleLog {
       for (final p in periods)
         if (p.start <= today) p
     ]..sort((a, b) => a.start.compareTo(b.start));
-    final out = <CyclePeriod>[], usual = usualBleeding;
+    final out = <CyclePeriod>[];
+    final usual = copyWith(periods: ps).usualBleeding;
     for (var i = 0; i < ps.length; i++) {
       final p = ps[i];
       if (out.isNotEmpty && p.start <= (out.last.end ?? p.start - 1)) continue;
       final next = i + 1 < ps.length ? ps[i + 1].start : null;
       if (p.end != null && p.end! >= p.start) {
-        out.add(p);
+        // Her next start always counts: an end never runs over it.
+        final end = [
+          p.end!,
+          today,
+          if (next != null && next > p.start) next - 1,
+        ].reduce(math.min);
+        out.add(end == p.end
+            ? p
+            : CyclePeriod(p.start, end,
+                guessedEnd: p.guessedEnd, afterGap: p.afterGap));
         continue;
       }
       var end = math.max(p.start + usual - 1, _lastTold(p, next ?? today));
@@ -207,6 +218,7 @@ class CycleLog {
   /// [view] is the day's [CycleView]: it knows whether a period was missed.
   CycleLog start(int day, CycleView view) {
     final today = view.today;
+    if (periods.any((p) => p.start == day)) return this;
     for (final p in periods) {
       // The same period, really a few days earlier: moved, not added.
       if (p.start > day && p.start - day < 10) {
@@ -244,8 +256,9 @@ class CycleLog {
     return this;
   }
 
-  /// "It is not over after all."
-  CycleLog reopen(int today) => periods.isEmpty
+  /// "It is not over after all", up to 3 days after it ended.
+  CycleLog reopen(int today) => periods.isEmpty ||
+          today - (periods.last.end ?? today) > cycleClosesAfterDays
       ? this
       : _swap(
               periods.last,
@@ -257,7 +270,10 @@ class CycleLog {
   /// guesses after it.
   CycleLog remove(int day, int today) {
     final p = periodOn(day, today);
-    if (p == null) return this;
+    if (p == null ||
+        day != p.start && day != (p.end ?? today) && !isGuess(day, today)) {
+      return this;
+    }
     final log = copyWith(bleeding: {...bleeding}..remove(day));
     if (p.start == (p.end ?? today)) {
       return log._swap(p, null).copyWith(
@@ -378,13 +394,14 @@ class CycleView {
     // body does after that can move it. A confirmed ovulation stays confirmed
     // for the rest of the cycle, as the latest evening that showed it had it,
     // until a positive test on a later day says it was not that one.
-    late (int, int) range;
+    (int, int)? settled;
     ({int day, bool confirmed, (int, int) range})? shown, now;
     for (var t = reads ? math.min(day, _firstEvening) : day; t <= day; t++) {
+      if (settled != null && t > settled.$2) break;
       final b = CycleBelief(lengths, ovulated, reads ? seen(s, t) : const [],
           test: reads ? test(s, t) : null);
-      range = b.nextRange(known: known);
-      if (t > range.$2) break;
+      settled = b.nextRange(known: known);
+      if (t > settled.$2) break;
       final e = b.on(t);
       now = (
         day: e.ovulation,
@@ -398,6 +415,7 @@ class CycleView {
       }
       if (e.confirmed) shown = now;
     }
+    final range = settled!;
     final late = math.max(0, day - range.$2), lost = late > cycleLostAfterDays;
     now = natural && late == 0 ? shown ?? now : null;
     return CycleView._(

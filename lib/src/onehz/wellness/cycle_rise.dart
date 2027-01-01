@@ -281,7 +281,8 @@ class CycleBelief {
     );
   }
 
-  /// Days that hold the first day of the next period about 80% of the time.
+  /// The likely days for the first day of the next period: the fewest that
+  /// hold 65% of the belief, 75% before a cycle length is [known].
   /// It does not move just because she is still waiting.
   (int, int) nextRange({required bool known}) {
     final gap = _gap, p = List.filled(cycleLastOvulationDay + 26, 0.0);
@@ -293,8 +294,9 @@ class CycleBelief {
     return _shortest(p, known ? .65 : .75);
   }
 
-  /// Days that hold the ovulation day about 80% of the time. [next]: first day
-  /// of the next period, once it is known.
+  /// The likely days for the ovulation: the fewest that hold 75% of the
+  /// belief, 80% before a cycle length is [known]. [next]: first day of the
+  /// next period, once it is logged.
   (int, int) ovulationRange({required bool known, int? next}) {
     final p = List.filled(cycleLastOvulationDay + 1, 0.0);
     for (var i = 0; i < _count; i++) {
