@@ -88,6 +88,7 @@ void main() {
     final all = daytimeStress(baselineDays: base, today: day).value!;
     final early =
         daytimeStress(baselineDays: base, today: day.sublist(0, 12)).value!;
+    expect(early.length, 12);
     for (var i = 0; i < early.length; i++) {
       expect(early[i].toJson(), all[i].toJson());
     }
@@ -112,9 +113,33 @@ void main() {
   });
 
   test('blocks survive a json round trip', () {
-    final b = _days.first.first;
-    expect(DaytimeBeatBlock.fromJson(
-            jsonDecode(jsonEncode(b.toJson())) as Map<String, dynamic>)
-        .toJson(), b.toJson());
+    const json = {'t': 300, 's1': 10.5, 'n1': 9, 's2': 20.5, 'n2': 8, 'rr': 800.25};
+    final b = DaytimeBeatBlock.fromJson(
+        jsonDecode(jsonEncode(json)) as Map<String, dynamic>);
+    expect([b.startSec, b.sumSq1, b.pairs1, b.sumSq2, b.pairs2, b.meanRrMs],
+        [300, 10.5, 9, 20.5, 8, 800.25]);
+    expect(b.toJson(), json);
+  });
+
+  test('a damaged block throws instead of giving a broken reading', () {
+    for (final (s1, s2, rr) in [
+      (100.0, 100.0, 0.0),
+      (-1000.0, 100.0, 800.0),
+      (100.0, double.nan, 800.0),
+      (double.infinity, 100.0, 800.0),
+    ]) {
+      final bad = DaytimeBeatBlock(
+          startSec: 9 * 86400, sumSq1: s1, pairs1: 9, sumSq2: s2, pairs2: 9, meanRrMs: rr);
+      expect(() => daytimeStress(baselineDays: base, today: [bad]),
+          throwsArgumentError);
+    }
+  });
+
+  test('same answer however often it is called', () {
+    List<Object> run() => [
+          for (final r in daytimeStress(baselineDays: base, today: _day(9, _usual)).value!)
+            r.toJson()
+        ];
+    expect(run(), run());
   });
 }

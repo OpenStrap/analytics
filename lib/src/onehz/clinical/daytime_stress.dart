@@ -219,7 +219,8 @@ List<DaytimeBeatBlock> daytimeBeatBlocks(
 }
 
 /// One reading per readable block of [today], against the person's own
-/// [baselineDays] (one list per earlier day, the last 14 are used).
+/// [baselineDays]: one list per earlier day, oldest first. The last 14 READABLE
+/// ones are used, so the caller decides how old a day may be by what it passes.
 ///
 /// The baseline must come from the SAME device family as [today]: two straps
 /// read different HRV on one wrist, and that offset would show up as a state.
@@ -323,6 +324,10 @@ List<({DaytimeBeatBlock block, double mean, double sd})> _estimate(
     // 60 of them (5 h) nothing of the old belief is left.
     final gap = prev == null ? 1 : (b.startSec - prev) ~/ daytimeBlockSec;
     if (gap < 1) throw ArgumentError('blocks must be ascending');
+    if (!(b.meanRrMs > 0 && b.sumSq1 >= 0 && b.sumSq2 >= 0) ||
+        !(b.meanRrMs + b.sumSq1 + b.sumSq2).isFinite) {
+      throw ArgumentError('not a beat block: ${b.toJson()}');
+    }
     for (var g = math.min(gap, 60); g > 0; g--) {
       final next = Float64List(_nx);
       for (var o = 0; o < _nx; o++) {
