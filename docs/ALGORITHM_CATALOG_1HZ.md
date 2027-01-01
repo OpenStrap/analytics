@@ -82,7 +82,7 @@ Checked against the WHOOP 4 decoder (`protocol/lib/src/records.dart`, `live.dart
 
 - **Wrist circadian-temp: cosinor + IS/IV** (RA/L5/M10 withheld: the series is median-centred, so the RA denominator can cross zero) — Sarabia/Madrid 2008. Per-sample cosinor with a motion de-mask, no settled gate; not wired in the app yet. Best-matched to our relative single-site sensor; no calibration. **Antiphase to core** — de-mask with activity/ambient. `24/7 · MED-HIGH (phase only)`
 - **Skin-temp z-score illness flag** — Smarr 2020 (relative, personal baseline). **Must be cycle-aware** (luteal +0.3 °C ≈ fever). Fuse, don't trust alone. `24/7 · MED`
-- **Menstrual 3-over-6 / coverline** on nightly-mean temp — Shilaih 2018 (wrist, ~0.33 °C). Retrospective ovulation *confirmation* only, never forward prediction. `24/7 · MED`
+- **Ovulation confirmation from the night** (`CycleView`): temperature, pulse and breathing together, Shilaih 2017/2018 and Goodale 2019. Retrospective only. `24/7 · MED`
 - **Honest readiness composite** — per-metric percentile/z to personal baseline → sign-orient → weighted sum (HRV>RHR>RR>temp; on WHOOP 4 temp is refused below 0.80 settled fraction) → SWC/TE gate. Reweight on missing inputs, don't zero. `24/7 · MED`
 - **Change-point**: PELT-MBIC weekly retro review (Killick 2012, min-seg ≥7 d) + BOCPD online with heavy-tailed predictive (Adams-MacKay 2007). `24/7 · MED`
 
@@ -118,7 +118,7 @@ Checked against the WHOOP 4 decoder (`protocol/lib/src/records.dart`, `live.dart
 2. Nocturnal RHR → NightSignal/CUSUM illness; van Hees sleep window → SRI/WASO.
 3. lnRMSSD readiness stack + PRSA-DC + Lomb-Scargle 24-h spectrum (the RR structural edge).
 4. ENMO motion index + gravity-tilt sleep position; RSA + RIIV respiration; CVHR apnea screen.
-5. Cosinor/IS-IV-RA circadian (HR/activity); relative-ODI; readiness composite; TRIMP/CTL-ATL-TSB. (Temp circadian, menstrual coverline: relative ADC counts on WHOOP 4, no settled gate of their own.)
+5. Cosinor/IS-IV-RA circadian (HR/activity); relative-ODI; readiness composite; TRIMP/CTL-ATL-TSB. (Temp circadian: relative ADC counts on WHOOP 4, no settled gate of their own.)
 
 ---
 

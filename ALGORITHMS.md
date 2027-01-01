@@ -130,7 +130,8 @@ Grouped by family (subdirectory under `lib/src/onehz/`). File paths are relative
 | `multivariateAnomaly` | `wellness/anomaly.dart` | Mahalanobis distance + chi-square significance across RHR/HRV/temp/resp | Mahalanobis 1936 |
 | `segmentChangePoints` | `wellness/changepoint.dart` | CUSUM changepoint detection | Killick et al. 2012 |
 | `tempCircadian` | `wellness/temp_circadian.dart` | temperature + circadian composite | — |
-| `tempIllnessFlag` (see `temp_health.dart`) / `menstrualCoverline` | `wellness/temp_health.dart` | temperature-based illness flag; cycle-aware ovulation coverline | — |
+| `tempIllnessFlag` (see `temp_health.dart`) | `wellness/temp_health.dart` | temperature-based illness flag, cycle-aware | — |
+| `CycleView` | `wellness/cycle_engine.dart`, `wellness/cycle_rise.dart` | next period and fertile range, retrospective ovulation confirmation; weights are estimates | Shilaih et al. 2017, 2018; Goodale et al. 2019; Wilcox et al. 1995; Kass & Raftery 1995 |
 
 ### `human/`
 | Function | File | Method | Citation |

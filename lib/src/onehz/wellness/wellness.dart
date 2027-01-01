@@ -9,7 +9,8 @@
 //   - tempCircadian        : relative skin-temp cosinor + IS/IV, PER-FAMILY
 //                            (gen4 ADC vs gen5 centi-°C); M10/L5/RA withheld
 //   - tempIllnessFlag      : Smarr nightly relative-temp z, CYCLE-AWARE
-//   - menstrualCoverline   : 3-over-6 retrospective ovulation CONFIRMATION
+//   - CycleView            : next period and fertile days as ranges, ovulation
+//                            day once her nights confirm it, what to ask today
 //   - multivariateAnomaly  : robust Mahalanobis {RHR↑,HRV↓,temp↑,resp↑} + gates
 //   - cusumChangePoints    : online two-sided CUSUM change detector
 //   - segmentChangePoints  : offline binary-segmentation (BIC, min-seg ≥7)
@@ -32,7 +33,8 @@ export '../device.dart';
 
 export 'temp_circadian.dart';
 export 'temp_health.dart';
-export 'cycle_lengths.dart';
+export 'cycle_rise.dart';
+export 'cycle_engine.dart';
 export 'anomaly.dart';
 export 'changepoint.dart';
 export 'readiness_composite.dart';

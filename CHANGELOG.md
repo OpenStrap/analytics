@@ -3,10 +3,19 @@
 ## Unreleased
 
 ### Added
+- `CycleLog` / `CycleView`: the cycle engine. From logged periods, and nights
+  if there are any, it gives the next period and the fertile days as ranges,
+  the ovulation day with whether her nights confirm it, what to ask today and
+  how many days late she is. Nothing in edge calls it yet, and no existing
+  output moves.
 - `beatBackedHr`: the night's HR with the readings that have no heartbeats
   behind them set to 0, so a loose band's false low stretch cannot become the
   resting HR. Nights with few beats overall come back unchanged. Callers opt
   in; edge needs a `kAlgoVersion` bump when it does.
+
+### Removed
+- `menstrualCoverline` and `cycleLengthSeries`, both uncalled. `CycleView`
+  replaces them.
 
 ### Changed
 - `sleepSessionRmssdDetail` takes an optional `motion` (`SleepMotion`, the 1 Hz

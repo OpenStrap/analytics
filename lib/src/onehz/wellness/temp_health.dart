@@ -1,6 +1,6 @@
-// WELLNESS — relative skin-temp health signals (illness flag + menstrual).
+// WELLNESS — relative skin-temp illness flag, and the luteal days it needs.
 //
-// Both operate on the RAW NIGHTLY-MEAN skin-temp in the device's own unit —
+// It operates on the RAW NIGHTLY-MEAN skin-temp in the device's own unit —
 // NOT a z-score. Each standardises once, internally, against its own window;
 // handing them an already-standardised series standardises it twice and the
 // thresholds below stop meaning what they say. `nightlySkinTemp` (temp_circadian
@@ -12,16 +12,14 @@
 //    cycle-aware: the luteal phase raises distal temp ~0.3 °C ≈ a fever-sized
 //    deviation, so when the night is luteal we DOWN-CONFIDENCE and tag the
 //    confound instead of crying "illness".
-//
-// 2. Menstrual 3-over-6 / coverline (Shilaih 2018) — classic fertility-awareness
-//    rule on nightly temp: a coverline = max of the prior 6 nights; ovulation is
-//    CONFIRMED retrospectively when 3 consecutive nights exceed the coverline by
-//    a threshold. This is CONFIRMATION ONLY — never forward prediction.
 
 import '../types.dart';
 import '../util.dart';
 import '../foundations/baseline.dart';
-import 'cycle_lengths.dart' show cycleLengthImplausibleGapDays;
+
+/// Above this, an interval between logged starts is more likely a missed log
+/// than a cycle.
+const int _implausibleGapDays = 60;
 
 // ---------------------------------------------------------------------------
 // 1. Skin-temp z-score illness flag (cycle-aware)
@@ -156,117 +154,6 @@ List<TempIllnessDay> tempIllnessFlag(
   return out;
 }
 
-// ---------------------------------------------------------------------------
-// 2. Menstrual 3-over-6 / coverline
-// ---------------------------------------------------------------------------
-
-class OvulationEvent {
-  final int index; // index of the 3rd confirming night (confirmation day)
-  final String date;
-  final double coverline; // the coverline that was crossed
-  final int estimatedOvulationIndex; // ~the night BEFORE the shift (retro)
-  const OvulationEvent(
-      this.index, this.date, this.coverline, this.estimatedOvulationIndex);
-  Map<String, dynamic> toJson() => {
-        'confirmation_index': index,
-        'date': date,
-        'coverline': round6(coverline),
-        'estimated_ovulation_index': estimatedOvulationIndex,
-      };
-}
-
-/// Retrospective ovulation CONFIRMATION via the 3-over-6 coverline rule on
-/// nightly-mean relative temp.
-///
-/// For each candidate night i: the coverline = max of the prior [lookback]
-/// nights; if night i and the next ([confirm]-1) nights all exceed
-/// (coverline + [threshold]), ovulation is confirmed, estimated at the night
-/// just before the rise (i-1).
-///
-/// UNITS: [threshold] is in WHATEVER UNIT [nightlyTemp] carries — this function
-/// is unit-agnostic and cannot check, so there is NO default: it used to be 1.0
-/// (documented as ADC counts) while the caller passed z-scores, which silently
-/// turned the classic ~0.2 °F rule into "one whole SD above the prior 6 nights"
-/// and confirmed ovulation essentially never. Pass the threshold in the unit of
-/// the series you hand in, and set [inputLabel] so the envelope names it.
-///
-/// HONESTY: confirmation ONLY — this NEVER predicts a future ovulation. Returns
-/// all detected events over the series. `relative` tier — never an absolute
-/// temperature.
-///
-/// UNCALLED TODAY, AND THE CONDITION FOR CALLING IT IS A THRESHOLD. edge
-/// unwired it after passing z-scores against a 1.0 default (see the note at the
-/// old call site in local_repository_impl.dart). restoring it needs a threshold
-/// defensible IN THE UNIT PASSED, ON THIS SENSOR, with a stated basis — not a
-/// number chosen because it makes events appear. nobody has one yet.
-///
-/// AN EMPTY EVENT LIST IS NOT AN ANSWER ABOUT HER BODY. the temperature channel
-/// is populated at ~1.5% of a sleep window on real data, so a null coverline
-/// result is dominated by measurement failure, not physiology. the app may make
-/// a statement about its own detector and never about her ovulation. the word
-/// "anovulatory", and every paraphrase of it, stays out of this codebase and
-/// out of the copy. whatever renders this either says nothing in the no-event
-/// state or states the coverage it had IN THE SAME SENTENCE, with no
-/// cycle-level interpretation — not in a footnote, not on a second screen.
-Metric<List<OvulationEvent>> menstrualCoverline(
-  List<String> dates,
-  List<double?> nightlyTemp, {
-  required double threshold,
-  int lookback = 6,
-  int confirm = 3,
-  String inputLabel = 'nightly_skin_temp',
-}) {
-  final inputs = [inputLabel];
-  final n = nightlyTemp.length;
-  if (n < lookback + confirm) {
-    return Metric<List<OvulationEvent>>.absent(
-      tier: Tier.relative,
-      inputs_used: inputs,
-      note: 'too few nights for a 3-over-6 coverline confirmation',
-    );
-  }
-  final events = <OvulationEvent>[];
-  var i = lookback;
-  while (i <= n - confirm) {
-    // Coverline = max of prior `lookback` VALID nights.
-    final prior = <double>[];
-    for (var j = i - lookback; j < i; j++) {
-      final v = nightlyTemp[j];
-      if (v != null) prior.add(v);
-    }
-    if (prior.length < lookback) {
-      i++;
-      continue;
-    }
-    final coverline = prior.reduce((a, b) => a > b ? a : b);
-    // Need `confirm` consecutive valid nights all above coverline + threshold.
-    var ok = true;
-    for (var k = 0; k < confirm; k++) {
-      final v = nightlyTemp[i + k];
-      if (v == null || v < coverline + threshold) {
-        ok = false;
-        break;
-      }
-    }
-    if (ok) {
-      final confIdx = i + confirm - 1;
-      events.add(OvulationEvent(confIdx, dates[confIdx], coverline, i - 1));
-      // Jump past this luteal rise to avoid re-detecting the plateau.
-      i += confirm;
-    } else {
-      i++;
-    }
-  }
-  return Metric<List<OvulationEvent>>(
-    value: events,
-    confidence: events.isEmpty ? 0.4 : 0.6,
-    tier: Tier.relative,
-    inputs_used: inputs,
-    note: 'Retrospective ovulation CONFIRMATION only (3-over-6 coverline on '
-        'RELATIVE temp ADC). NEVER a forward fertility prediction.',
-  );
-}
-
 /// Per-night "is this date in the SECOND HALF of the cycle it belongs to",
 /// parallel to [dates]. All-false when there is nothing to count from.
 ///
@@ -319,7 +206,7 @@ List<bool> lutealFlags(List<String> dates, List<String> cycleStartDates) {
         : medianGap;
     if (len == null || len < 15) continue;
     // a gap past the cycle cap is a missed log, not a cycle
-    if (len > cycleLengthImplausibleGapDays) continue;
+    if (len > _implausibleGapDays) continue;
     if (elapsed > 1.5 * len) continue; // stale log, not a long luteal phase
     if (elapsed >= len / 2) out[i] = true;
   }
