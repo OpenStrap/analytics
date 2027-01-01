@@ -62,12 +62,62 @@ void main() {
     expect(s.unobservedSec! / 60, closeTo(40, 2));
   });
 
+  // Direct on the stager: streams `segmentSleep` would not build itself.
+  double wakeMin(
+      {bool Function(int)? hrAt,
+      bool Function(int)? accelAt,
+      int step = 1,
+      double asleepFirst = 54,
+      double awake = 78,
+      bool shuffled = false}) {
+    final rnd = math.Random(1);
+    final grav = <GravTs>[];
+    final hr = <HrTs>[];
+    const from = 240 * 60, to = 390 * 60, end = 480 * 60;
+    for (var i = 0; i < end; i += step) {
+      final up = i >= from && i < to;
+      final a = up ? rnd.nextInt(9) * 0.15 : 0.0;
+      if (!up || (accelAt?.call(i) ?? true)) {
+        grav.add(GravTs(_t0 + i, math.sin(a), 0, math.cos(a)));
+      }
+      if (!up || (hrAt?.call(i) ?? true)) {
+        if (!up && asleepFirst != 54) hr.add(HrTs(_t0 + i, asleepFirst));
+        hr.add(HrTs(_t0 + i, (up ? awake : 54.0) + rnd.nextInt(3)));
+      }
+    }
+    if (shuffled) grav.shuffle(rnd);
+    final s = AdvancedSleepStager.stageWindow(_t0, _t0 + end, grav, hr);
+    return [
+      for (final g in s.stages)
+        if (g.stage == 'wake' && g.start >= _t0 + from && g.end <= _t0 + to)
+          g.end - g.start
+    ].fold(0, (a, b) => a + b) / 60;
+  }
+
+  test('the awakening is found whatever the sample order or spacing', () {
+    expect(wakeMin(), closeTo(150, 10));
+    expect(wakeMin(shuffled: true), wakeMin());
+    expect(wakeMin(step: 5), closeTo(150, 10));
+  });
+
+  test('a few heart rates in the gap are not enough to call it wake', () {
+    expect(wakeMin(hrAt: (i) => i % 600 == 0), lessThan(10));
+  });
+
+  test('a gap with almost no movement data is not called wake', () {
+    expect(wakeMin(accelAt: (i) => i < 250 * 60), lessThan(15));
+  });
+
+  test('a repeated second counts its last heart rate only', () {
+    expect(wakeMin(asleepFirst: 40, awake: 55), wakeMin(awake: 55));
+  });
+
   test('a restless start with the heart rate still settling stays sleep', () {
     final s = _typedNight([
       (min: 120, moving: true, bpm: 66),
       (min: 360, moving: false, bpm: 54),
     ]);
-    expect(s.tstSec! / 60, greaterThan(460));
+    expect(s.tstSec! / 60, closeTo(480, 5));
   });
 
   test('hours of restless sleep at a sleeping heart rate stay sleep', () {
@@ -76,12 +126,12 @@ void main() {
       (min: 150, moving: true, bpm: 55),
       (min: 90, moving: false, bpm: 54),
     ]);
-    expect(s.tstSec! / 60, greaterThan(460));
+    expect(s.tstSec! / 60, closeTo(480, 5));
   });
 
   test('a window with no still stretch has no sleeping heart rate to compare',
       () {
     final s = _typedNight([(min: 300, moving: true, bpm: 60)]);
-    expect(s.tstSec! / 60, greaterThan(280));
+    expect(s.tstSec! / 60, closeTo(300, 5));
   });
 }

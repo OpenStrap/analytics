@@ -431,15 +431,26 @@ class AdvancedSleepStager {
   /// Both signals must agree: a gap between two still runs of the detector's
   /// own still/active rule, and a median heart rate at least 6 bpm
   /// (`cardioStager`'s smallest arousal lift) above the window's still runs.
-  /// Movement alone is restless sleep. The stretch before the first still run is
+  /// Movement alone is restless sleep. The gap must also be recorded: half its
+  /// seconds with movement data, and [minHrCoverage] of those with a heart rate.
+  /// The stretch before the first still run is
   /// left alone: restless sleep with a heart rate still settling looks the same,
   /// and the typed bedtime is the user's word.
   static List<StageSegment> _markLongAwake(List<StageSegment> stages,
       int startSec, int endSec, List<GravTs> gravity, List<HrTs> hr) {
-    final grav = [
-      for (final g in gravity)
-        if (g.valid && g.ts >= startSec && g.ts < endSec) g
-    ];
+    if (endSec <= startSec) return stages;
+    // By second, last row wins: what the stager itself reads.
+    final gAt = List<GravTs?>.filled(endSec - startSec, null);
+    for (final g in gravity) {
+      if (g.valid && g.ts >= startSec && g.ts < endSec) gAt[g.ts - startSec] = g;
+    }
+    final hAt = List<double?>.filled(endSec - startSec, null);
+    for (final h in hr) {
+      if (h.bpm > 0 && h.ts >= startSec && h.ts < endSec) {
+        hAt[h.ts - startSec] = h.bpm;
+      }
+    }
+    final grav = [...gAt.nonNulls];
     if (grav.length < 2) return stages;
     final still = [
       for (final p in _mergePeriods(
@@ -450,9 +461,13 @@ class AdvancedSleepStager {
     ];
     final asleepHr = median([
       for (final p in still)
-        for (final r in _rowsBetween(hr, p.start, p.end)) r.bpm
+        ...hAt
+            .sublist(p.start - startSec, math.min(p.end - startSec + 1, hAt.length))
+            .nonNulls
     ]);
-    if (still.length < 2 || asleepHr == null) return stages;
+    final cadence =
+        sampleCadenceSeconds([for (final g in grav) g.ts.toDouble()]);
+    if (still.length < 2 || asleepHr == null || cadence == null) return stages;
 
     // The centred still window turns active this long before the movement does.
     final edge = (stillWindowMin * 60 * (stillFraction - 0.5)).round();
@@ -461,8 +476,10 @@ class AdvancedSleepStager {
       final prev = still[i - 1].end, next = still[i].start;
       if (next - prev <= nightContinuationGapMin * 60) continue;
       final from = prev + edge, to = next - edge;
-      final awakeHr = median([for (final r in _rowsBetween(hr, from, to)) r.bpm]);
-      if (awakeHr == null || awakeHr < asleepHr + 6) continue;
+      final moved = gAt.sublist(from - startSec, to - startSec).nonNulls.length;
+      final bpm = [...hAt.sublist(from - startSec, to - startSec).nonNulls];
+      if (moved * cadence * 2 < to - from || bpm.length < minHrCoverage * moved) continue;
+      if (median(bpm)! < asleepHr + 6) continue;
       out = [
         for (final s in out)
           if (s.end <= from || s.start >= to || s.stage == 'unobserved')
