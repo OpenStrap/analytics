@@ -63,7 +63,7 @@ void main() {
   });
 
   // Direct on the stager: streams `segmentSleep` would not build itself.
-  double wakeMin(
+  List<StageSegment> staged(
       {bool Function(int)? hrAt,
       bool Function(int)? accelAt,
       int step = 1,
@@ -87,29 +87,46 @@ void main() {
     }
     if (shuffled) grav.shuffle(rnd);
     final s = AdvancedSleepStager.stageWindow(_t0, _t0 + end, grav, hr);
-    return [
-      for (final g in s.stages)
-        if (g.stage == 'wake' && g.start >= _t0 + from && g.end <= _t0 + to)
-          g.end - g.start
-    ].fold(0, (a, b) => a + b) / 60;
+    return s.stages;
   }
 
+  /// Minutes of the awakening staged wake.
+  double wakeMin(List<StageSegment> stages) =>
+      [
+        for (final g in stages)
+          if (g.stage == 'wake')
+            math.max(0,
+                math.min(g.end, _t0 + 390 * 60) - math.max(g.start, _t0 + 240 * 60))
+      ].fold<num>(0, (a, b) => a + b) /
+      60;
+
   test('the awakening is found whatever the sample order or spacing', () {
-    expect(wakeMin(), closeTo(150, 10));
-    expect(wakeMin(shuffled: true), wakeMin());
-    expect(wakeMin(step: 5), closeTo(150, 10));
+    expect(wakeMin(staged()), closeTo(150, 10));
+    expect(wakeMin(staged(shuffled: true)), wakeMin(staged()));
+    expect(wakeMin(staged(step: 5)), closeTo(150, 10));
   });
 
   test('a few heart rates in the gap are not enough to call it wake', () {
-    expect(wakeMin(hrAt: (i) => i % 600 == 0), lessThan(10));
+    expect(wakeMin(staged(hrAt: (i) => i % 600 == 0)), lessThan(10));
   });
 
-  test('a gap with almost no movement data is not called wake', () {
-    expect(wakeMin(accelAt: (i) => i < 250 * 60), lessThan(15));
+  test('a gap recorded less than half the time is not called wake', () {
+    expect(wakeMin(staged(accelAt: (i) => i % 10 < 4)), lessThan(60));
+  });
+
+  test('heart rates on seconds without movement data do not count', () {
+    expect(
+        wakeMin(staged(accelAt: (i) => i % 10 < 6, hrAt: (i) => i % 10 >= 4)),
+        lessThan(60));
+  });
+
+  test('one long awakening is one disturbance', () {
+    final wakes = staged().where((g) => g.stage == 'wake');
+    expect(wakes, hasLength(1));
   });
 
   test('a repeated second counts its last heart rate only', () {
-    expect(wakeMin(asleepFirst: 40, awake: 55), wakeMin(awake: 55));
+    expect(wakeMin(staged(asleepFirst: 40, awake: 55)), wakeMin(staged(awake: 55)));
   });
 
   test('a restless start with the heart rate still settling stays sleep', () {

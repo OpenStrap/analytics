@@ -478,7 +478,11 @@ class AdvancedSleepStager {
       final from = prev + edge, to = next - edge;
       final moved = gAt.sublist(from - startSec, to - startSec).nonNulls.length;
       final bpm = [...hAt.sublist(from - startSec, to - startSec).nonNulls];
-      if (moved * cadence * 2 < to - from || bpm.length < minHrCoverage * moved) continue;
+      var both = 0;
+      for (var s = from - startSec; s < to - startSec; s++) {
+        if (gAt[s] != null && hAt[s] != null) both++;
+      }
+      if (moved * cadence * 2 < to - from || both < minHrCoverage * moved) continue;
       if (median(bpm)! < asleepHr + 6) continue;
       out = [
         for (final s in out)
@@ -491,7 +495,18 @@ class AdvancedSleepStager {
           ]
       ];
     }
-    return out;
+    // One awakening is one wake segment: each counts as a disturbance.
+    final joined = <StageSegment>[];
+    for (final s in out) {
+      if (joined.isNotEmpty &&
+          joined.last.stage == s.stage &&
+          joined.last.end == s.start) {
+        joined.last = StageSegment(joined.last.start, s.end, s.stage);
+      } else {
+        joined.add(s);
+      }
+    }
+    return joined;
   }
 
   /// Convenience: the MAIN sleep (longest TST session) as a [Metric], with its
