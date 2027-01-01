@@ -22,7 +22,7 @@ void main() {
     const since = {
       'found.core': 3,
       'hrv.freq': 4, // 4: motion-confirmed breathing (abstention)
-      'sleep.stage': 6, // 6: band night-end trim allows STILL that ends awake
+      'sleep.stage': 7, // 7: long awakening in a typed window
       'night.rhythm': 3,
     };
     expect({for (final g in kAnalyticsGroupRegistry.groups)

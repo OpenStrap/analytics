@@ -12,6 +12,13 @@
   in; edge needs a `kAlgoVersion` bump when it does.
 
 ### Changed
+- `segmentSleep` with a `forcedWindow` (a typed or confirmed night): an
+  awakening longer than 90 min between two sleeps is wake. The rolling heart
+  rate reference inside it was the awake heart rate, so most of it was scored
+  asleep. It needs movement and a heart rate at least 6 bpm above the window's
+  still stretches. **Output change:** such nights lose the time awake from TST
+  and stages; detected nights are unchanged. Needs a `kAlgoVersion` bump in
+  edge. `sleep.stage` moves to counter 7.
 - `bandTrimmedOffsetSec` / `segmentSleep(bandSleepState:)`: a lie-in no longer
   keeps the night open because the band called part of it STILL. A STILL run in
   the tail refuses the trim only if it returns to SLEEP, runs past 30 min, or

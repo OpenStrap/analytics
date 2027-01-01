@@ -17,7 +17,8 @@
 //       On an aligned contiguous stream the interior rows are today's
 //       `cardioEpochFeatures` rows (LF/HF excepted, see below).
 //   B3  Staging from the accumulated rows (`EpochRows.stageWindow`) equals
-//       `AdvancedSleepStager.stageWindow` in one batch, exactly, and that
+//       `AdvancedSleepStager.stageWindow` in one batch, exactly (but for its
+//       rule for awakenings over 90 min in a typed window), and that
 //       hypnogram's boundaries sit on the run's 30 s grid, whatever the session
 //       bounds.
 //
