@@ -437,6 +437,15 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
     files: ['lib/src/onehz/workout/hr_drift.dart'],
   ),
   GroupDecl(
+    id: 'stress.daytime',
+    kind: GroupKind.algorithm,
+    counter: 1,
+    members: ['daytimeStress', 'daytimeBeatBlocks'],
+    api: [],
+    deps: ['found.core'],
+    files: ['lib/src/onehz/clinical/daytime_stress.dart'],
+  ),
+  GroupDecl(
     id: 'body.spo2_temp_coverage',
     kind: GroupKind.algorithm,
     counter: 1,

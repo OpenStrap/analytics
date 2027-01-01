@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Added
+- `daytimeStress` / `daytimeBeatBlocks`: stressed, steady or calm for each still,
+  awake 5 minutes, against the user's own last 7-14 days. No 0-100 score.
+  Abstains with `need_baseline` under 7 days. Not wired in edge yet.
 - `beatBackedHr`: the night's HR with the readings that have no heartbeats
   behind them set to 0, so a loose band's false low stretch cannot become the
   resting HR. Nights with few beats overall come back unchanged. Callers opt
