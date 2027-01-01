@@ -18,8 +18,9 @@ const int _t0 = 1700000000;
   return (ts: ts, band: band, end: t);
 }
 
-int? _trim(({List<int> ts, List<int> band, int end}) n) => bandTrimmedOffsetSec(
-    startSec: _t0, endSec: n.end, tsSec: n.ts, bandState: n.band);
+int? _trim(({List<int> ts, List<int> band, int end}) n, {int? end}) =>
+    bandTrimmedOffsetSec(
+        startSec: _t0, endSec: end ?? n.end, tsSec: n.ts, bandState: n.band);
 
 void main() {
   test('lie-in after waking: end moves to last SLEEP second + 1', () {
@@ -73,9 +74,47 @@ void main() {
     expect(_trim(n), _t0 + 7 * 3600);
   });
 
-  test('STILL in the tail (re-settling) > 60 s: no trim', () {
-    expect(_trim(_night([(2, 7 * 3600), (3, 30 * 60), (1, 10 * 60), (0, 5 * 60)])),
-        isNull);
+  test('STILL in the tail that goes back to WAKE: trims', () {
+    final n = _night([(2, 7 * 3600), (3, 30 * 60), (1, 10 * 60), (0, 5 * 60)]);
+    expect(_trim(n), _t0 + 7 * 3600);
+  });
+
+  test('several STILL runs, each back to WAKE: trims', () {
+    final n = _night([
+      (2, 7 * 3600), (3, 10 * 60), (1, 20 * 60), (0, 5 * 60), (1, 20 * 60), (0, 60),
+    ]);
+    expect(_trim(n), _t0 + 7 * 3600);
+  });
+
+  test('STILL run of exactly 30 min trims, one second more does not', () {
+    expect(_trim(_night([(2, 7 * 3600), (3, 600), (1, 1800), (0, 300)])),
+        _t0 + 7 * 3600);
+    expect(_trim(_night([(2, 7 * 3600), (3, 600), (1, 1801), (0, 300)])), isNull);
+  });
+
+  // The window ends 15 min into the tail, 5 min into a STILL run; the record
+  // carries on and says how that run ended.
+  group('window ends inside a STILL run', () {
+    const end = _t0 + 7 * 3600 + 15 * 60;
+    int? cut(List<(int?, int)> after) => _trim(
+        _night([(2, 7 * 3600), (3, 10 * 60), (1, 5 * 60), ...after]),
+        end: end);
+
+    test('then WAKE: trims', () {
+      expect(cut([(1, 5 * 60), (0, 60)]), _t0 + 7 * 3600);
+    });
+    test('then SLEEP: no trim', () {
+      expect(cut([(1, 5 * 60), (2, 60)]), isNull);
+    });
+    test('record ends still STILL: no trim', () {
+      expect(cut([(1, 5 * 60)]), isNull);
+    });
+    test('hole > 5 min before the next state: no trim', () {
+      expect(cut([(null, 6 * 60), (0, 60)]), isNull);
+    });
+    test('run longer than 30 min in total: no trim', () {
+      expect(cut([(1, 26 * 60), (0, 60)]), isNull);
+    });
   });
 
   test('whole-window coverage below 80 %: no trim', () {

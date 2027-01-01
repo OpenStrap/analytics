@@ -7,6 +7,8 @@
 // HR dip % (dipper / non-dipper / riser): the nocturnal HR trough relative to
 // the daytime mean, a CV-risk + acute-strain signal.
 
+import 'dart:math' as math;
+
 import '../types.dart';
 import '../util.dart';
 
@@ -137,6 +139,63 @@ Metric<NocturnalRhr> nocturnalRhr(List<double> hr,
     note: 'lowest-${window.inMinutes}-min mean + 1st-percentile; HR=0 excluded '
         'as off-skin',
   );
+}
+
+/// Half-width of the window [beatBackedHr] looks for beats in, seconds.
+const int kBeatBackingHalfWinSec = 150;
+
+/// Share of that window the beats must account for.
+const double kBeatBackingMinShare = 0.25;
+
+/// Share of the whole night the beats must account for before a stretch
+/// without them means anything. Below it the device simply reports few beats.
+const double kBeatBackingMinNightShare = 0.5;
+
+/// [hr] with the readings that have no heartbeats behind them set to 0, the
+/// value every reader here already takes as "no usable HR".
+///
+/// A loose band can keep reporting a heart rate after it stops finding beats.
+/// Those readings can drift far below the real rate, and a lowest-30-min mean
+/// lands on them every time.
+/// When the band is really reading a slow heart, the intervals still add up to
+/// the time that passed, so a low HR alone is never dropped.
+///
+/// [tsSec] is parallel to [hr] and ascending; [rrMs] / [rrTsMs] are the raw
+/// beats on the same clock, in any order. A night with too few beats overall
+/// comes back unchanged, and an interval no heart makes is not counted.
+/// The three constants are an internal rule, ESTIMATE:
+/// ordinary five-minute windows are mostly filled by their beats, the bad ones
+/// almost empty.
+List<double> beatBackedHr(List<double> hr, List<double> tsSec,
+    List<double> rrMs, List<double> rrTsMs) {
+  if (hr.isEmpty || tsSec.length != hr.length || rrMs.length != rrTsMs.length) {
+    return hr;
+  }
+  final t0 = tsSec.first.floor();
+  final span = tsSec.last.floor() - t0 + 1;
+  if (span <= 0) return hr;
+  // beatMs[i] = beat time that ended before second i of the night.
+  final beatMs = List<double>.filled(span + 1, 0);
+  for (var i = 0; i < rrMs.length; i++) {
+    // The bounds `rrCoverage` counts beat-time by: past them it is a glitch.
+    if (!rrTsMs[i].isFinite || !(rrMs[i] >= 300 && rrMs[i] <= 2400)) continue;
+    final s = (rrTsMs[i] / 1000).floor() - t0;
+    if (s >= 0 && s < span) beatMs[s + 1] += rrMs[i];
+  }
+  for (var i = 1; i <= span; i++) {
+    beatMs[i] += beatMs[i - 1];
+  }
+  if (beatMs[span] < kBeatBackingMinNightShare * span * 1000) return hr;
+  bool backed(int s) {
+    final lo = math.max(0, s - kBeatBackingHalfWinSec);
+    final hi = math.min(span, s + kBeatBackingHalfWinSec + 1);
+    return beatMs[hi] - beatMs[lo] >= kBeatBackingMinShare * (hi - lo) * 1000;
+  }
+
+  return [
+    for (var i = 0; i < hr.length; i++)
+      hr[i] > 0 && !backed(tsSec[i].floor() - t0) ? 0.0 : hr[i],
+  ];
 }
 
 class HrDip {

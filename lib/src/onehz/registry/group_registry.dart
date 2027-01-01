@@ -137,7 +137,7 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
   GroupDecl(
     id: 'sleep.stage',
     kind: GroupKind.algorithm,
-    counter: 6, // 6: an awakening over 90 min in a typed window is wake
+    counter: 7, // 7: an awakening over 90 min in a typed window is wake
     members: ['segmentSleep', 'stageMinuteRanges', 'cardioStager'],
     api: [
       'resetCardioObservations',
@@ -391,6 +391,16 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
     files: ['lib/src/onehz/motion/reps.dart'],
   ),
   GroupDecl(
+    id: 'activity.cadence_steps',
+    kind: GroupKind.algorithm,
+    counter: 1,
+    members: ['summarySteps', 'windowSteps', 'MotionSummaryWindow'],
+    files: [
+      'lib/src/onehz/motion/cadence_steps.dart',
+      'lib/src/onehz/motion/_locomotion_model.dart',
+    ],
+  ),
+  GroupDecl(
     id: 'activity.vo2max_standing',
     kind: GroupKind.algorithm,
     counter: 1,
@@ -425,6 +435,15 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
     api: [],
     deps: ['found.core'],
     files: ['lib/src/onehz/workout/hr_drift.dart'],
+  ),
+  GroupDecl(
+    id: 'stress.daytime',
+    kind: GroupKind.algorithm,
+    counter: 1,
+    members: ['daytimeStress', 'daytimeBeatBlocks'],
+    api: [],
+    deps: ['found.core'],
+    files: ['lib/src/onehz/clinical/daytime_stress.dart'],
   ),
   GroupDecl(
     id: 'body.spo2_temp_coverage',

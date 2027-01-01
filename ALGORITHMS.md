@@ -62,6 +62,7 @@ Grouped by family (subdirectory under `lib/src/onehz/`). File paths are relative
 | `hrvFreq` | `clinical/hrv_freq.dart` | LF/HF via Lomb-Scargle periodogram on native (unevenly-sampled) beat times | Laguna, Moody & Mark 1998; Bigger 1992 |
 | `decelerationCapacity` / `accelerationCapacity` | `clinical/prsa.dart` | Phase-rectified signal averaging (DC/AC) | Bauer et al. 2006 |
 | `nocturnalRhr` / `hrDip` | `clinical/nocturnal.dart` | nocturnal resting HR + internal HR-dip classification rule, ESTIMATE with low confidence | Avram 2019; Dial 2025 support nocturnal RHR only; HR-dip bands are unvalidated |
+| `beatBackedHr` | `clinical/nocturnal.dart` | drops HR readings with no heartbeats behind them before the nocturnal RHR reads them | — (internal rule, ESTIMATE) |
 | `illnessCusum` | `clinical/illness_cusum.dart` | One-sided Page CUSUM (green/yellow/red) over standardised nightly RHR; the recovery clause and thresholds are internal rules, not NightSignal | Page 1954; Hawkins & Olwell 1998 |
 | `readinessLnRmssd` | `clinical/readiness_lnrmssd.dart` | ln(RMSSD) z-scored against a rolling prior-nights baseline | Plews et al. 2013 |
 | `cosinor` | `clinical/cosinor.dart` | Cosinor rhythmometry (MESOR/amplitude/acrophase) | Halberg & Nelson 1979 |
@@ -74,6 +75,7 @@ Grouped by family (subdirectory under `lib/src/onehz/`). File paths are relative
 | `strainScoreMetric` | `clinical/load_trimp.dart` | LUMP form (TRIMP minus wake-minutes × quiet cost) log-squashed onto 0-21; can debit exercise, kept only for rescaling a stored TRIMP with no per-minute series | — |
 | `ctlAtlTsb` | `clinical/load_trimp.dart` | Fitness-Fatigue-Form: EWMA CTL (42d) / ATL (7d) / TSB = CTL-ATL | Banister et al. 1975; Morton et al. 1990; 42/7-day defaults and priming are implementation choices |
 | `baevskyStressIndex` | `clinical/stress_si.dart` | Baevsky Stress Index, 5-min sliding RR-histogram | Baevsky et al. 2001 |
+| `daytimeStress` | `clinical/daytime_stress.dart` | stressed / steady / calm per still, awake 5 min: RMSSD with the beat-timing error separated out, tracked block to block, against the user's own last 7-14 days | ESTIMATE. Task Force 1996 (RMSSD); Kim et al. 2018 (RMSSD under stress); Rabiner 1989 (forward pass). Constants fitted on simulated recordings; the limits are our choice and not validated against felt stress |
 | `irregularBeatScreen` | `clinical/irregular_rhythm.dart` | Poincaré SD1/SD2 + pNN70 irregular-rhythm screen | Internal rule, ESTIMATE with low confidence; Task Force 1996 supports successive-difference components only; SD1/SD2 thresholds and sustained-window voting are unvalidated |
 | `cardiacCoherence` | `clinical/cardiac_coherence.dart` | peak-band vs. remaining spectral power ratio, live RR during guided breathing | McCraty & Zayas 2014; McCraty et al. 2009 |
 
