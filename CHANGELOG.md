@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Added
+- `daytimeStress` / `daytimeBeatBlocks`: stressed, steady or calm for each still,
+  awake 5 minutes, against the user's own last 7-14 days. No 0-100 score.
+  Abstains with `need_baseline` under 7 days. Not wired in edge yet.
 - `resilience`: five levels and a 0-100 score for how well the nights of the last
   14 days made up for the days, with every part of it per day. Abstains with
   `need_baseline` under 7 complete days. `settledHours` is the one new input it
