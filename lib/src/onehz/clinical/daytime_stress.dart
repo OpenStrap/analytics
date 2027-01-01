@@ -327,6 +327,8 @@ List<({DaytimeBeatBlock block, double mean, double sd})> _estimate(
     final gap = prev == null ? 1 : (b.startSec - prev) ~/ daytimeBlockSec;
     if (gap < 1) throw ArgumentError('blocks must be ascending');
     if (!(b.meanRrMs > 0 && b.sumSq1 >= 0 && b.sumSq2 >= 0) ||
+        b.pairs1 < 0 ||
+        b.pairs2 < 0 ||
         !(b.meanRrMs + b.sumSq1 + b.sumSq2).isFinite) {
       throw ArgumentError('not a beat block: ${b.toJson()}');
     }

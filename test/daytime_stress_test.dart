@@ -155,15 +155,17 @@ void main() {
   });
 
   test('a damaged block throws instead of giving a broken reading', () {
-    for (final (s1, s2, rr) in [
-      (100.0, 100.0, 0.0),
-      (-1000.0, 100.0, 800.0),
-      (100.0, double.nan, 800.0),
-      (double.infinity, 100.0, 800.0),
+    for (final (s1, n1, s2, n2, rr) in [
+      (100.0, 9, 100.0, 9, 0.0),
+      (-1000.0, 9, 100.0, 9, 800.0),
+      (100.0, 9, double.nan, 9, 800.0),
+      (double.infinity, 9, 100.0, 9, 800.0),
+      (100.0, 9, 100.0, -1, 800.0),
+      (100.0, -1, 100.0, 9, 800.0),
     ]) {
       final bad = DaytimeBeatBlock(
-          startSec: 9 * 86400, sumSq1: s1, pairs1: 9, sumSq2: s2, pairs2: 9, meanRrMs: rr);
-      expect(() => daytimeStress(baselineDays: base, today: [bad]),
+          startSec: 9 * 86400, sumSq1: s1, pairs1: n1, sumSq2: s2, pairs2: n2, meanRrMs: rr);
+      expect(() => daytimeStress(baselineDays: base, today: [bad, ..._day(9, _usual)]),
           throwsArgumentError);
     }
   });
