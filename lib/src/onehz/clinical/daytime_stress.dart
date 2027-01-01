@@ -144,7 +144,8 @@ class DaytimeStressReading {
   /// Estimated RMSSD with the timing error taken out, ms.
   final double rmssdMs;
 
-  /// Probability of [level] given the error of the estimate, 1/3..1.
+  /// Probability of [level] given the error of the estimate, 0..1. Low when that
+  /// error is wider than the person's own steady band.
   final double confidence;
 
   const DaytimeStressReading({
@@ -281,18 +282,19 @@ Metric<List<DaytimeStressReading>> daytimeStress({
     final pStress = _below((normal - swing - e.mean) / e.sd);
     final pCalm = _below((e.mean - normal - swing) / e.sd);
     final pSteady = 1 - pStress - pCalm;
-    final best = math.max(pSteady, math.max(pStress, pCalm));
+    final position =
+        ((e.mean - normal) / (_fullAt * swing)).clamp(-1.0, 1.0).toDouble();
+    final (level, p) = position < -1 / _fullAt
+        ? (DaytimeStressLevel.stressed, pStress)
+        : position > 1 / _fullAt
+            ? (DaytimeStressLevel.calm, pCalm)
+            : (DaytimeStressLevel.steady, pSteady);
     out.add(DaytimeStressReading(
       startSec: e.block.startSec,
-      level: best == pSteady
-          ? DaytimeStressLevel.steady
-          : best == pStress
-              ? DaytimeStressLevel.stressed
-              : DaytimeStressLevel.calm,
-      position:
-          ((e.mean - normal) / (_fullAt * swing)).clamp(-1.0, 1.0).toDouble(),
+      level: level,
+      position: position,
       rmssdMs: math.exp(e.mean),
-      confidence: best,
+      confidence: p,
     ));
   }
   return Metric(
@@ -355,7 +357,8 @@ List<({DaytimeBeatBlock block, double mean, double sd})> _estimate(
           fit += _jitterW[j] *
               math.exp(-0.5 *
                   (e1 * e1 - 2 * _link * e1 * e2 + e2 * e2) /
-                  (1 - _link * _link));
+                  // no lag 2-4 pairs: D1 stands alone, nothing to correlate with
+                  (b.pairs2 > 0 ? 1 - _link * _link : 1));
         }
         belief[i] *= fit + _floor;
       }

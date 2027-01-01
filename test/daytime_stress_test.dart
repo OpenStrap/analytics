@@ -20,16 +20,22 @@ final List<List<DaytimeBeatBlock>> _days = [
     ]
 ];
 
-/// One simulated block with true RMSSD about [rmssd].
+/// One simulated block with true RMSSD about [rmssd]. Each beat leans on the last
+/// one, like real HRV: lags 2-4 vary about 2.3x lag 1. Independent beats don't,
+/// and the formula rightly takes those for timing error.
 List<DaytimeBeatBlock> _block(int start, double rmssd, int seed,
     {double rr = 800}) {
   final rng = math.Random(seed);
   double gauss() =>
       math.sqrt(-2 * math.log(1 - rng.nextDouble())) *
       math.cos(2 * math.pi * rng.nextDouble());
+  const lean = 0.785;
+  final sd = rmssd / math.sqrt(2 * (1 - lean));
+  var x = sd * gauss();
   final v = <double>[], t = <double>[];
   for (var ms = start * 1000.0 + rr; ms < (start + 290) * 1000; ms += v.last) {
-    v.add(rr + rmssd / math.sqrt2 * gauss());
+    x = lean * x + sd * math.sqrt(1 - lean * lean) * gauss();
+    v.add(rr + x);
     t.add(ms);
   }
   return daytimeBeatBlocks(v, t);
@@ -81,6 +87,33 @@ void main() {
     expect(last(15), DaytimeStressLevel.stressed);
     expect(last(40), DaytimeStressLevel.steady);
     expect(last(100), DaytimeStressLevel.calm);
+  });
+
+  test('level always matches position, also when a person barely varies', () {
+    final flat = [for (var d = 0; d < 7; d++) _day(d, (_) => 40)];
+    final got = daytimeStress(baselineDays: flat, today: _day(9, (_) => 40)).value!;
+    expect(got.length, 30);
+    for (final r in got) {
+      expect(
+          r.level,
+          r.position < -0.4
+              ? DaytimeStressLevel.stressed
+              : r.position > 0.4
+                  ? DaytimeStressLevel.calm
+                  : DaytimeStressLevel.steady);
+    }
+  });
+
+  test('only broken up beats: the missing lags add no certainty', () {
+    final got = daytimeStress(
+      baselineDays: _days.sublist(0, _days.length - 1),
+      today: [
+        DaytimeBeatBlock(
+            startSec: _days.last.first.startSec,
+            sumSq1: 3600, pairs1: 9, sumSq2: 0, pairs2: 0, meanRrMs: 700)
+      ],
+    ).value!.single;
+    expect(got.rmssdMs, closeTo(25.939424, 1e-3)); // was 21.870
   });
 
   test('a reading never changes when later blocks arrive', () {
