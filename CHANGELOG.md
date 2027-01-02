@@ -21,7 +21,7 @@
   needs, hours from the night's lowest HR to waking. Not wired in edge yet.
 - `illnessWatch`: says on the first night, not the second, that skin temperature
   is raised together with resting heart rate or breathing, against the user's own
-  last 28 days. Temperature alone never flags. Abstains under 14 nights, without
+  last 28 days. Temperature alone never flags. Abstains under 10 nights, without
   temperature, and on nights the cycle explains the warmth. Not wired in edge yet.
 - `beatBackedHr`: the night's HR with the readings that have no heartbeats
   behind them set to 0, so a loose band's false low stretch cannot become the
