@@ -137,7 +137,7 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
   GroupDecl(
     id: 'sleep.stage',
     kind: GroupKind.algorithm,
-    counter: 5, // 5: StagingMethod.v2 refresh (onset REM guard, wake->deep/REM floor, quiet-wrist clamp)
+    counter: 7, // 7: an awakening over 90 min in a typed window is wake
     members: ['segmentSleep', 'stageMinuteRanges', 'cardioStager'],
     api: [
       'resetCardioObservations',
@@ -186,6 +186,15 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
       'lib/src/onehz/sleep/stage_ranges.dart',
       'lib/src/onehz/sleep/van_hees.dart',
     ],
+  ),
+  GroupDecl(
+    id: 'sleep.stage_v2',
+    kind: GroupKind.algorithm,
+    counter: 1,
+    members: ['sleepStagesV2'],
+    api: [],
+    deps: ['found.core'],
+    files: ['lib/src/onehz/sleep/sleep_stages_v2.dart'],
   ),
   GroupDecl(
     id: 'hrv.freq',
@@ -261,7 +270,7 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
     kind: GroupKind.algorithm,
     counter: 2, // 2: a motion-confirmed workout window is kept past maxWorkoutMin
     members: ['detectNaps', 'autoDetectWorkouts', 'positionSeries'],
-    api: ['hrRecovery', 'AutoWorkoutDetector.motionPoints'],
+    api: ['hrRecovery', 'AutoWorkoutDetector.motionPoints', 'autoDetectWalks'],
     deps: ['found.core', 'sleep.stage', 'found.calibration'],
     files: [
       'lib/src/aggregate/aggregator.dart',
@@ -434,6 +443,15 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
     api: [],
     deps: ['found.core'],
     files: ['lib/src/onehz/workout/hr_drift.dart'],
+  ),
+  GroupDecl(
+    id: 'stress.daytime',
+    kind: GroupKind.algorithm,
+    counter: 1,
+    members: ['daytimeStress', 'daytimeBeatBlocks'],
+    api: [],
+    deps: ['found.core'],
+    files: ['lib/src/onehz/clinical/daytime_stress.dart'],
   ),
   GroupDecl(
     id: 'body.spo2_temp_coverage',
