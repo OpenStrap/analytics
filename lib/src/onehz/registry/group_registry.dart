@@ -137,7 +137,7 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
   GroupDecl(
     id: 'sleep.stage',
     kind: GroupKind.algorithm,
-    counter: 5, // 5: StagingMethod.v2 refresh (onset REM guard, wake->deep/REM floor, quiet-wrist clamp)
+    counter: 7, // 7: an awakening over 90 min in a typed window is wake
     members: ['segmentSleep', 'stageMinuteRanges', 'cardioStager'],
     api: [
       'resetCardioObservations',
@@ -270,7 +270,7 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
     kind: GroupKind.algorithm,
     counter: 2, // 2: a motion-confirmed workout window is kept past maxWorkoutMin
     members: ['detectNaps', 'autoDetectWorkouts', 'positionSeries'],
-    api: ['hrRecovery', 'AutoWorkoutDetector.motionPoints'],
+    api: ['hrRecovery', 'AutoWorkoutDetector.motionPoints', 'autoDetectWalks'],
     deps: ['found.core', 'sleep.stage', 'found.calibration'],
     files: [
       'lib/src/aggregate/aggregator.dart',

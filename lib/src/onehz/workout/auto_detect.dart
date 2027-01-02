@@ -27,7 +27,8 @@ import '../util.dart' show isStrictlyAscending, lowerBoundInt;
 import 'sport.dart';
 
 /// A candidate workout window the user can accept (Save) or reject (dismiss).
-/// All fields derived purely from the HR samples inside the window.
+/// All fields derived purely from the HR samples inside the window, except for
+/// a walk ([autoDetectWalks]): its window and sport come from counted steps.
 class DetectedWorkout {
   final int startSec;
   final int endSec;
@@ -37,7 +38,8 @@ class DetectedWorkout {
   /// Whole minutes, floor of (endSec - startSec) / 60.
   final int durationMin;
 
-  /// Sport label from the [SportClassifier] ("detected" by default).
+  /// Sport label from the [SportClassifier] ("detected" by default), or
+  /// "walking" from [autoDetectWalks].
   final String sport;
 
   const DetectedWorkout({
@@ -557,6 +559,145 @@ Metric<List<DetectedWorkout>> autoDetectWorkouts({
         '${AutoWorkoutDetector.elevatedMarginBPM}, RHR+'
         '${AutoWorkoutDetector.hrrFloorFraction}·HRR) sustained ≥12 min); '
         'wrist-HR ESTIMATE, not medical advice',
+  );
+}
+
+/// Steps/min from which a minute counts as brisk walking: the CADENCE-Adults
+/// cut-point for at least moderate intensity (Tudor-Locke et al. 2019, Int J
+/// Behav Nutr Phys Act 16:8).
+const int kBriskWalkSpm = 100;
+
+/// The same paper's cut-point for vigorous intensity. A bout with any minute
+/// from here on may be a run, so it is not called a walk.
+const int kVigorousSpm = 130;
+
+/// Fewest brisk minutes worth asking about. ESTIMATE: a choice, no published
+/// basis. Long enough that a ten-minute errand never prompts.
+const int kMinWalkMin = 20;
+
+/// Slower minutes in a row a walk survives (a crossing, a shop door). ESTIMATE.
+const int kMaxSlowWalkMin = 2;
+
+/// Least share of a walk's minutes that must be brisk (%), so that short bursts
+/// joined by pauses (housework, a shop) are not a walk. A walk also starts and
+/// ends on a run of brisk minutes longer than the pause beside it, which cuts
+/// off bursts right before or after it. ESTIMATE.
+const int kMinBriskPct = 75;
+
+/// Opt-in walk suggestions from MEASURED steps. [autoDetectWorkouts] needs 45%
+/// of heart-rate reserve, which many brisk walks do not reach.
+///
+/// [minuteTs] start (unix s) of each minute, ascending. [minuteSteps] the steps
+/// counted in it by a real step counter, null when it was not measured: such a
+/// minute, or a missing one, ends the walk. Never pass steps estimated from
+/// 1 Hz motion. [excludeSpans] saved workouts and the bouts
+/// [autoDetectWorkouts] already found. A walk with heart rate in under half of
+/// its minutes (ESTIMATE) is not suggested, because [DetectedWorkout] must state
+/// an average and a peak.
+Metric<List<DetectedWorkout>> autoDetectWalks({
+  required List<int> minuteTs,
+  required List<int?> minuteSteps,
+  required List<int> hrTs,
+  required List<int> hrBpm,
+  List<SavedWorkoutSpan> excludeSpans = const [],
+}) {
+  if (!minuteSteps.any((s) => s != null)) {
+    return const Metric<List<DetectedWorkout>>.absent(
+      tier: Tier.estimate,
+      inputs_used: [],
+      note: 'need_input:step_counter',
+    );
+  }
+  final out = <DetectedWorkout>[];
+  var chain = <int>[]; // indices of the brisk minutes since the last break
+
+  void offer(List<int> walk) {
+    final minutes = walk.last - walk.first + 1;
+    final start = minuteTs[walk.first], end = minuteTs[walk.last] + 60;
+    // Touching is not overlapping: [end] is the first second after the walk.
+    if (excludeSpans.any((s) => start < s.endSec && s.startSec < end)) return;
+    var sum = 0, count = 0, peak = 0;
+    final hrMinutes = <int>{};
+    for (var i = 0; i < hrTs.length; i++) {
+      if (hrTs[i] < start || hrTs[i] >= end || hrBpm[i] <= 0) continue;
+      sum += hrBpm[i];
+      count++;
+      hrMinutes.add((hrTs[i] - start) ~/ 60);
+      if (hrBpm[i] > peak) peak = hrBpm[i];
+    }
+    if (hrMinutes.length * 2 < minutes) return;
+    out.add(DetectedWorkout(
+      startSec: start,
+      endSec: end,
+      avgBpm: (sum / count).round(),
+      peakBpm: peak,
+      durationMin: minutes,
+      sport: walk.every((i) => minuteSteps[i]! < kVigorousSpm)
+          ? 'walking'
+          : defaultSportLabel,
+    ));
+  }
+
+  // Offers the longest walk in the brisk minutes [c], then looks for others
+  // before and after it. Each is checked on its own, so one that is saved
+  // already, or has no heart rate, does not take the others with it.
+  void walksIn(List<int> c) {
+    // Whether the brisk run at [k], read in direction [d], is no longer than the
+    // pause after it.
+    bool burst(int k, int d) {
+      var run = 1;
+      for (var e = k + d; e >= 0 && e < c.length; e += d, run++) {
+        final step = (c[e] - c[e - d]).abs();
+        if (step > 1) return run < step;
+      }
+      return false;
+    }
+
+    // The longest stretch that is brisk enough.
+    int? a, b;
+    for (var i = 0; i + kMinWalkMin <= c.length; i++) {
+      if (burst(i, 1)) continue;
+      for (var j = c.length - 1; j - i + 1 >= kMinWalkMin; j--) {
+        final span = c[j] - c[i] + 1;
+        if (a != null && span <= c[b!] - c[a] + 1) break;
+        if ((j - i + 1) * 100 < span * kMinBriskPct || burst(j, -1)) continue;
+        a = i;
+        b = j;
+        break;
+      }
+    }
+    if (a == null) return;
+    walksIn(c.sublist(0, a));
+    offer(c.sublist(a, b! + 1));
+    walksIn(c.sublist(b + 1));
+  }
+
+  void close() {
+    final c = chain;
+    chain = [];
+    walksIn(c);
+  }
+
+  for (var i = 0; i < minuteTs.length; i++) {
+    final steps = minuteSteps[i];
+    if (steps == null || (i > 0 && minuteTs[i] - minuteTs[i - 1] != 60)) {
+      close();
+    }
+    if (steps == null) continue;
+    if (steps >= kBriskWalkSpm) {
+      chain.add(i);
+    } else if (chain.isNotEmpty && i - chain.last > kMaxSlowWalkMin) {
+      close();
+    }
+  }
+  close();
+  return Metric<List<DetectedWorkout>>(
+    value: out,
+    confidence: out.isEmpty ? 0.0 : 0.6,
+    tier: Tier.estimate,
+    inputs_used: const ['step_counter', 'hr_1hz'],
+    note: 'opt-in walk suggestion (≥$kBriskWalkSpm steps/min for '
+        '≥$kMinWalkMin min); ESTIMATE, not medical advice',
   );
 }
 

@@ -50,6 +50,15 @@ void main() {
     expect(s.toJson()['band_offset_trim_sec'], s.bandOffsetTrimSec);
   });
 
+  test('lie-in the band calls STILL, then WAKE: night still ends at 07:10', () {
+    final n = _lieInNight();
+    final band = [...n.band];
+    final still = (_wake + 20 * 60) - (_midnight - 2 * 3600);
+    band.fillRange(still, still + 18 * 60, kBandStateStill);
+    final s = segmentSleep(n.accel, n.hr, tzOffsetSec: 0, bandSleepState: band);
+    expect(s.window!.offsetMs, _wake * 1000.0);
+  });
+
   test('all-absent band (-1) is byte-identical to no input', () {
     final n = _lieInNight();
     expect(

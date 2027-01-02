@@ -25,6 +25,20 @@
   replaces them.
 
 ### Changed
+- `segmentSleep` with a `forcedWindow` (a typed or confirmed night): an
+  awakening longer than 90 min between two sleeps is wake. The rolling heart
+  rate reference inside it was the awake heart rate, so most of it was scored
+  asleep. It needs movement and a heart rate at least 6 bpm above the window's
+  still stretches. **Output change:** such nights lose the time awake from TST
+  and stages; detected nights are unchanged. Needs a `kAlgoVersion` bump in
+  edge. `sleep.stage` moves to counter 7.
+- `bandTrimmedOffsetSec` / `segmentSleep(bandSleepState:)`: a lie-in no longer
+  keeps the night open because the band called part of it STILL. A STILL run in
+  the tail refuses the trim only if it returns to SLEEP, runs past 30 min, or
+  has no known outcome; before, more than 60 s of STILL always did. **Output
+  change:** on bands that report a sleep state, some auto-detected nights end
+  earlier, with lower time in bed and TST. `sleep.stage` moves to counter 6.
+  Needs a `kAlgoVersion` bump in edge.
 - `sleepSessionRmssdDetail` takes an optional `motion` (`SleepMotion`, the 1 Hz
   wrist acceleration over the session). When every beat-only jitter test leaves
   the night blank, the breathing rate is read off the wrist and the 5-min
@@ -61,6 +75,11 @@
   peak. `night.rhythm` moves to counter 3.
 
 ### Added
+- `autoDetectWalks`: suggests a walk from counted steps, at 100 steps/min or
+  more for at least 20 minutes, for walks `autoDetectWorkouts` misses because the
+  heart rate stays under its gate. Pass the bouts it did find in `excludeSpans`.
+  Needs a real step counter; without one it is absent. No existing output
+  changes.
 - `coreTemperatureFromHr` (Buller 2013), `bestEfforts` / `criticalSpeed`
   (linear distance-time model) and `hrDriftPct` (second half vs first half):
   workout estimates, all tier ESTIMATE. No existing output changes.
