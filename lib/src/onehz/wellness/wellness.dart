@@ -36,5 +36,6 @@ export 'temp_health.dart';
 export 'cycle_rise.dart';
 export 'cycle_engine.dart';
 export 'anomaly.dart';
+export 'illness_watch.dart';
 export 'changepoint.dart';
 export 'readiness_composite.dart';
