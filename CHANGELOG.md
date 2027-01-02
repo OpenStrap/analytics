@@ -3,6 +3,10 @@
 ## Unreleased
 
 ### Added
+- `sleepStagesV2`: a second way to sort a night's sleep into light, deep and
+  REM. It takes labels another stager made and never touches wake or unobserved
+  seconds, so time asleep stays the same. Null when the beats cover under 70% of
+  the night. Nothing calls it by default; `segmentSleep` is unchanged.
 - `daytimeStress` / `daytimeBeatBlocks`: stressed, steady or calm for each still,
   awake 5 minutes, against the user's own last 7-14 days. No 0-100 score.
   Abstains with `need_baseline` under 7 days. Not wired in edge yet.
