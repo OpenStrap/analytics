@@ -132,6 +132,7 @@ Grouped by family (subdirectory under `lib/src/onehz/`). File paths are relative
 |---|---|---|---|
 | `readinessComposite` | `wellness/readiness_composite.dart` | **canonical headline readiness** — transparent weighted blend (HRV > RHR > RR > temp), Hopkins SWC gate | Hopkins 2004 (smallest worthwhile change) |
 | `multivariateAnomaly` | `wellness/anomaly.dart` | Mahalanobis distance + chi-square significance across RHR/HRV/temp/resp | Mahalanobis 1936 |
+| `illnessWatch` | `wellness/illness_watch.dart` | first-night flag: skin temp raised together with RHR or respiration vs own trailing 28 days (median/MAD); temperature alone never flags; not judged on luteal nights | ESTIMATE. Concept: Smarr 2020; Mishra 2020; Miller 2020. Weights and limit are internal, not validated against confirmed illness |
 | `segmentChangePoints` | `wellness/changepoint.dart` | CUSUM changepoint detection | Killick et al. 2012 |
 | `tempCircadian` | `wellness/temp_circadian.dart` | temperature + circadian composite | — |
 | `tempIllnessFlag` (see `temp_health.dart`) | `wellness/temp_health.dart` | temperature-based illness flag, cycle-aware | — |
