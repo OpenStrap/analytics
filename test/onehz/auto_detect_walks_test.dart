@@ -133,6 +133,24 @@ void main() {
         27);
   });
 
+  test('a walk beside a longer one in the same stretch is offered too', () {
+    final steps = [
+      ..._min(20, 110),
+      for (var i = 0; i < 15; i++) ...[0, 0, 110],
+      ..._min(25, 110),
+    ];
+    List<(int, int)> found(List<DetectedWorkout> w) => [
+          for (final d in w)
+            ((d.startSec - _t0) ~/ 60, (d.endSec - _t0) ~/ 60)
+        ];
+    expect(found(_walks(steps).value!), [(0, 20), (64, 90)]);
+    expect(
+        found(_walks(steps, exclude: [
+          const SavedWorkoutSpan(_t0 + 70 * 60, _t0 + 80 * 60)
+        ]).value!),
+        [(0, 20)]);
+  });
+
   test('a heart rate seen in under half the minutes is no average', () {
     List<DetectedWorkout> walk(int hrMin) => autoDetectWalks(
           minuteTs: [for (var i = 0; i < 30; i++) _t0 + i * 60],

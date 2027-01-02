@@ -611,37 +611,7 @@ Metric<List<DetectedWorkout>> autoDetectWalks({
   final out = <DetectedWorkout>[];
   var chain = <int>[]; // indices of the brisk minutes since the last break
 
-  void close() {
-    final c = chain;
-    chain = [];
-    // Whether the brisk run at [k], read in direction [d], is no longer than the
-    // pause after it.
-    bool burst(int k, int d) {
-      var run = 1;
-      for (var e = k + d; e >= 0 && e < c.length; e += d, run++) {
-        final step = (c[e] - c[e - d]).abs();
-        if (step > 1) return run < step;
-      }
-      return false;
-    }
-
-    // The longest stretch that is brisk enough.
-    // shortcut: one walk per chain, so of two walks joined only by bursts the
-    // longer is offered; return every stretch if that turns out to matter.
-    int? a, b;
-    for (var i = 0; i + kMinWalkMin <= c.length; i++) {
-      if (burst(i, 1)) continue;
-      for (var j = c.length - 1; j - i + 1 >= kMinWalkMin; j--) {
-        final span = c[j] - c[i] + 1;
-        if (a != null && span <= c[b!] - c[a] + 1) break;
-        if ((j - i + 1) * 100 < span * kMinBriskPct || burst(j, -1)) continue;
-        a = i;
-        b = j;
-        break;
-      }
-    }
-    if (a == null) return;
-    final walk = c.sublist(a, b! + 1);
+  void offer(List<int> walk) {
     final minutes = walk.last - walk.first + 1;
     final start = minuteTs[walk.first], end = minuteTs[walk.last] + 60;
     // Touching is not overlapping: [end] is the first second after the walk.
@@ -666,6 +636,46 @@ Metric<List<DetectedWorkout>> autoDetectWalks({
           ? 'walking'
           : defaultSportLabel,
     ));
+  }
+
+  // Offers the longest walk in the brisk minutes [c], then looks for others
+  // before and after it. Each is checked on its own, so one that is saved
+  // already, or has no heart rate, does not take the others with it.
+  void walksIn(List<int> c) {
+    // Whether the brisk run at [k], read in direction [d], is no longer than the
+    // pause after it.
+    bool burst(int k, int d) {
+      var run = 1;
+      for (var e = k + d; e >= 0 && e < c.length; e += d, run++) {
+        final step = (c[e] - c[e - d]).abs();
+        if (step > 1) return run < step;
+      }
+      return false;
+    }
+
+    // The longest stretch that is brisk enough.
+    int? a, b;
+    for (var i = 0; i + kMinWalkMin <= c.length; i++) {
+      if (burst(i, 1)) continue;
+      for (var j = c.length - 1; j - i + 1 >= kMinWalkMin; j--) {
+        final span = c[j] - c[i] + 1;
+        if (a != null && span <= c[b!] - c[a] + 1) break;
+        if ((j - i + 1) * 100 < span * kMinBriskPct || burst(j, -1)) continue;
+        a = i;
+        b = j;
+        break;
+      }
+    }
+    if (a == null) return;
+    walksIn(c.sublist(0, a));
+    offer(c.sublist(a, b! + 1));
+    walksIn(c.sublist(b + 1));
+  }
+
+  void close() {
+    final c = chain;
+    chain = [];
+    walksIn(c);
   }
 
   for (var i = 0; i < minuteTs.length; i++) {
