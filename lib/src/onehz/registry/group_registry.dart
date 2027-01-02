@@ -188,6 +188,15 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
     ],
   ),
   GroupDecl(
+    id: 'sleep.stage_v2',
+    kind: GroupKind.algorithm,
+    counter: 1,
+    members: ['sleepStagesV2'],
+    api: [],
+    deps: ['found.core'],
+    files: ['lib/src/onehz/sleep/sleep_stages_v2.dart'],
+  ),
+  GroupDecl(
     id: 'hrv.freq',
     kind: GroupKind.algorithm,
     counter: 4, // 4: a refused session RMSSD can be confirmed by wrist motion (abstention)
@@ -434,6 +443,15 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
     api: [],
     deps: ['found.core'],
     files: ['lib/src/onehz/workout/hr_drift.dart'],
+  ),
+  GroupDecl(
+    id: 'stress.daytime',
+    kind: GroupKind.algorithm,
+    counter: 1,
+    members: ['daytimeStress', 'daytimeBeatBlocks'],
+    api: [],
+    deps: ['found.core'],
+    files: ['lib/src/onehz/clinical/daytime_stress.dart'],
   ),
   GroupDecl(
     id: 'body.spo2_temp_coverage',

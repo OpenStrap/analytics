@@ -8,6 +8,13 @@
   the ovulation day with whether her nights confirm it, what to ask today and
   how many days late she is. Nothing in edge calls it yet, and no existing
   output moves.
+- `sleepStagesV2`: a second way to sort a night's sleep into light, deep and
+  REM. It takes labels another stager made and never touches wake or unobserved
+  seconds, so time asleep stays the same. Null when the beats cover under 70% of
+  the night. Nothing calls it by default; `segmentSleep` is unchanged.
+- `daytimeStress` / `daytimeBeatBlocks`: stressed, steady or calm for each still,
+  awake 5 minutes, against the user's own last 7-14 days. No 0-100 score.
+  Abstains with `need_baseline` under 7 days. Not wired in edge yet.
 - `beatBackedHr`: the night's HR with the readings that have no heartbeats
   behind them set to 0, so a loose band's false low stretch cannot become the
   resting HR. Nights with few beats overall come back unchanged. Callers opt
