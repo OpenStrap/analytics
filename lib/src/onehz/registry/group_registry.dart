@@ -137,7 +137,7 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
   GroupDecl(
     id: 'sleep.stage',
     kind: GroupKind.algorithm,
-    counter: 6, // 6: the night's opening stretch is wake while the band reports WAKE
+    counter: 8, // 8: the night's opening stretch is wake while the band reports WAKE
     members: ['segmentSleep', 'stageMinuteRanges', 'cardioStager'],
     api: [
       'resetCardioObservations',
@@ -186,6 +186,15 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
       'lib/src/onehz/sleep/stage_ranges.dart',
       'lib/src/onehz/sleep/van_hees.dart',
     ],
+  ),
+  GroupDecl(
+    id: 'sleep.stage_v2',
+    kind: GroupKind.algorithm,
+    counter: 1,
+    members: ['sleepStagesV2'],
+    api: [],
+    deps: ['found.core'],
+    files: ['lib/src/onehz/sleep/sleep_stages_v2.dart'],
   ),
   GroupDecl(
     id: 'hrv.freq',
@@ -261,7 +270,7 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
     kind: GroupKind.algorithm,
     counter: 2, // 2: a motion-confirmed workout window is kept past maxWorkoutMin
     members: ['detectNaps', 'autoDetectWorkouts', 'positionSeries'],
-    api: ['hrRecovery', 'AutoWorkoutDetector.motionPoints'],
+    api: ['hrRecovery', 'AutoWorkoutDetector.motionPoints', 'autoDetectWalks'],
     deps: ['found.core', 'sleep.stage', 'found.calibration'],
     files: [
       'lib/src/aggregate/aggregator.dart',
@@ -391,6 +400,16 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
     files: ['lib/src/onehz/motion/reps.dart'],
   ),
   GroupDecl(
+    id: 'activity.cadence_steps',
+    kind: GroupKind.algorithm,
+    counter: 1,
+    members: ['summarySteps', 'windowSteps', 'MotionSummaryWindow'],
+    files: [
+      'lib/src/onehz/motion/cadence_steps.dart',
+      'lib/src/onehz/motion/_locomotion_model.dart',
+    ],
+  ),
+  GroupDecl(
     id: 'activity.vo2max_standing',
     kind: GroupKind.algorithm,
     counter: 1,
@@ -425,6 +444,15 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
     api: [],
     deps: ['found.core'],
     files: ['lib/src/onehz/workout/hr_drift.dart'],
+  ),
+  GroupDecl(
+    id: 'stress.daytime',
+    kind: GroupKind.algorithm,
+    counter: 1,
+    members: ['daytimeStress', 'daytimeBeatBlocks'],
+    api: [],
+    deps: ['found.core'],
+    files: ['lib/src/onehz/clinical/daytime_stress.dart'],
   ),
   GroupDecl(
     id: 'body.spo2_temp_coverage',

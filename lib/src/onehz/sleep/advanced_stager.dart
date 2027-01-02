@@ -403,8 +403,12 @@ class AdvancedSleepStager {
     CardioRowCache? rowCache,
   }) {
     final stages = switch (method) {
-      StagingMethod.cardio =>
-        _stageSessionCardio(startSec, endSec, gravity, hr, rr, rowCache),
+      StagingMethod.cardio => _markLongAwake(
+          _stageSessionCardio(startSec, endSec, gravity, hr, rr, rowCache),
+          startSec,
+          endSec,
+          gravity,
+          hr),
       StagingMethod.v2 => _stageSessionV2(startSec, endSec, gravity, hr, rr),
       StagingMethod.v1 => _stageSession(startSec, endSec, gravity, hr, rr, resp),
     };
@@ -416,6 +420,93 @@ class AdvancedSleepStager {
       restingHr: _sessionRestingHR(startSec, endSec, hr),
       avgHrv: _sessionAvgHRV(startSec, endSec, rr),
     );
+  }
+
+  /// Marks awakenings longer than [nightContinuationGapMin] as wake in a typed
+  /// window. `cardioStager` compares heart rate with a rolling median 90 min
+  /// each way, so in the middle of a longer awakening the reference is the awake
+  /// heart rate and the time up and about read as sleep. Detected nights never
+  /// bridge a gap that long, so only a typed window can hold one.
+  ///
+  /// Both signals must agree: a gap between two still runs of the detector's
+  /// own still/active rule, and a median heart rate at least 6 bpm
+  /// (`cardioStager`'s smallest arousal lift) above the window's still runs.
+  /// Movement alone is restless sleep. The gap must also be recorded: half its
+  /// seconds with movement data, and [minHrCoverage] of those with a heart rate.
+  /// The stretch before the first still run is
+  /// left alone: restless sleep with a heart rate still settling looks the same,
+  /// and the typed bedtime is the user's word.
+  static List<StageSegment> _markLongAwake(List<StageSegment> stages,
+      int startSec, int endSec, List<GravTs> gravity, List<HrTs> hr) {
+    if (endSec <= startSec) return stages;
+    // By second, last row wins: what the stager itself reads.
+    final gAt = List<GravTs?>.filled(endSec - startSec, null);
+    for (final g in gravity) {
+      if (g.valid && g.ts >= startSec && g.ts < endSec) gAt[g.ts - startSec] = g;
+    }
+    final hAt = List<double?>.filled(endSec - startSec, null);
+    for (final h in hr) {
+      if (h.bpm > 0 && h.ts >= startSec && h.ts < endSec) {
+        hAt[h.ts - startSec] = h.bpm;
+      }
+    }
+    final grav = [...gAt.nonNulls];
+    if (grav.length < 2) return stages;
+    final still = [
+      for (final p in _mergePeriods(
+          _buildRuns(grav, _classifyStill(grav, _gravityDeltas(grav)), false,
+              const [], null),
+          mergeMin))
+        if (p.stage == 'sleep') p
+    ];
+    final asleepHr = median([
+      for (final p in still)
+        ...hAt
+            .sublist(p.start - startSec, math.min(p.end - startSec + 1, hAt.length))
+            .nonNulls
+    ]);
+    final cadence =
+        sampleCadenceSeconds([for (final g in grav) g.ts.toDouble()]);
+    if (still.length < 2 || asleepHr == null || cadence == null) return stages;
+
+    // The centred still window turns active this long before the movement does.
+    final edge = (stillWindowMin * 60 * (stillFraction - 0.5)).round();
+    var out = stages;
+    for (var i = 1; i < still.length; i++) {
+      final prev = still[i - 1].end, next = still[i].start;
+      if (next - prev <= nightContinuationGapMin * 60) continue;
+      final from = prev + edge, to = next - edge;
+      final moved = gAt.sublist(from - startSec, to - startSec).nonNulls.length;
+      final bpm = [...hAt.sublist(from - startSec, to - startSec).nonNulls];
+      var both = 0;
+      for (var s = from - startSec; s < to - startSec; s++) {
+        if (gAt[s] != null && hAt[s] != null) both++;
+      }
+      if (moved * cadence * 2 < to - from || both < minHrCoverage * moved) continue;
+      if (median(bpm)! < asleepHr + 6) continue;
+      out = [
+        for (final s in out)
+          if (s.end <= from || s.start >= to || s.stage == 'unobserved')
+            s
+          else ...[
+            if (s.start < from) StageSegment(s.start, from, s.stage),
+            StageSegment(math.max(s.start, from), math.min(s.end, to), 'wake'),
+            if (s.end > to) StageSegment(to, s.end, s.stage),
+          ]
+      ];
+    }
+    // One awakening is one wake segment: each counts as a disturbance.
+    final joined = <StageSegment>[];
+    for (final s in out) {
+      if (joined.isNotEmpty &&
+          joined.last.stage == s.stage &&
+          joined.last.end == s.start) {
+        joined.last = StageSegment(joined.last.start, s.end, s.stage);
+      } else {
+        joined.add(s);
+      }
+    }
+    return joined;
   }
 
   /// Convenience: the MAIN sleep (longest TST session) as a [Metric], with its

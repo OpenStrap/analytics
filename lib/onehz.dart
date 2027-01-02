@@ -35,6 +35,7 @@ export 'src/onehz/clinical/readiness_lnrmssd.dart'
 export 'src/onehz/clinical/cosinor.dart';
 export 'src/onehz/clinical/load_trimp.dart';
 export 'src/onehz/clinical/stress_si.dart';
+export 'src/onehz/clinical/daytime_stress.dart';
 export 'src/onehz/clinical/irregular_rhythm.dart';
 export 'src/onehz/clinical/irregular_rhythm_state.dart';
 export 'src/onehz/clinical/irregular_diagnostics.dart'
@@ -47,6 +48,7 @@ export 'src/onehz/clinical/vo2max_standing.dart';
 export 'src/onehz/sleep/sleep.dart';
 export 'src/onehz/respiration/respiration.dart';
 export 'src/onehz/motion/motion.dart';
+export 'src/onehz/motion/cadence_steps.dart';
 export 'src/onehz/workout/workout.dart';
 export 'src/onehz/wellness/wellness.dart';
 export 'src/onehz/human/human.dart';

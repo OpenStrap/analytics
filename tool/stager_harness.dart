@@ -262,6 +262,9 @@ _Split _splitOf(String subject) {
   return ((h >> 16) & 1) == 0 ? _Split.dev : _Split.holdout;
 }
 
+/// The same locked split for the other sleep harnesses.
+bool isHoldoutSubject(String subject) => _splitOf(subject) == _Split.holdout;
+
 List<Map<String, dynamic>> _ofSplit(
         List<Map<String, dynamic>> subjects, _Split want) =>
     [

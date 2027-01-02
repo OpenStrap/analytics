@@ -503,6 +503,10 @@ class EpochRows {
   /// Uses upstream's pooled-run baseline and per-run coverage rules. Continuity
   /// passes receive segment boundaries so they cannot bridge an unobserved gap. Features retain
   /// their observed context when a session's start or end moves.
+  ///
+  /// Equals [AdvancedSleepStager.stageWindow] except where that marks an
+  /// awakening over 90 min in a typed window as wake: that rule needs the whole
+  /// window's raw samples, which are trimmed here. Detected nights never hold one.
   List<StageSegment> stageWindow(int startSec, int endSec) {
     if (endSec <= startSec) return const [];
     final rows = [..._final, ..._provisional()];
