@@ -62,6 +62,11 @@
   peak. `night.rhythm` moves to counter 3.
 
 ### Added
+- `autoDetectWalks`: suggests a walk from counted steps, at 100 steps/min or
+  more for at least 20 minutes, for walks `autoDetectWorkouts` misses because the
+  heart rate stays under its gate. Pass the bouts it did find in `excludeSpans`.
+  Needs a real step counter; without one it is absent. No existing output
+  changes.
 - `coreTemperatureFromHr` (Buller 2013), `bestEfforts` / `criticalSpeed`
   (linear distance-time model) and `hrDriftPct` (second half vs first half):
   workout estimates, all tier ESTIMATE. No existing output changes.
