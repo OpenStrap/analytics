@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Added
+- `CycleLog` / `CycleView`: the cycle engine. From logged periods, and nights
+  if there are any, it gives the next period and the fertile days as ranges,
+  the ovulation day with whether her nights confirm it, what to ask today and
+  how many days late she is. Nothing in edge calls it yet, and no existing
+  output moves.
 - `sleepStagesV2`: a second way to sort a night's sleep into light, deep and
   REM. It takes labels another stager made and never touches wake or unobserved
   seconds, so time asleep stays the same. Null when the beats cover under 70% of
@@ -14,6 +19,10 @@
   behind them set to 0, so a loose band's false low stretch cannot become the
   resting HR. Nights with few beats overall come back unchanged. Callers opt
   in; edge needs a `kAlgoVersion` bump when it does.
+
+### Removed
+- `menstrualCoverline` and `cycleLengthSeries`, both uncalled. `CycleView`
+  replaces them.
 
 ### Changed
 - `segmentSleep` with a `forcedWindow` (a typed or confirmed night): an

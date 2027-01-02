@@ -390,40 +390,6 @@ void main() {
   });
 
   // -------------------------------------------------------------------------
-  // 3. Menstrual 3-over-6 / coverline — fires at the biphasic luteal shift.
-  // -------------------------------------------------------------------------
-  group('menstrualCoverline (retrospective confirmation only)', () {
-    test('confirms ovulation at a biphasic temp shift', () {
-      // Follicular plateau ~2000 (8 nights), then a sustained +3 ADC luteal
-      // shift to ~2003+ for the rest of the cycle.
-      final temp = <double?>[
-        for (var i = 0; i < 8; i++) 2000.0 + (i.isEven ? 0.5 : -0.5),
-        for (var i = 0; i < 10; i++) 2003.0 + (i.isEven ? 0.5 : -0.5),
-      ];
-      final m = menstrualCoverline(
-          [for (var i = 0; i < temp.length; i++) 'd$i'], temp,
-          lookback: 6, confirm: 3, threshold: 1.5);
-      expect(m.present, isTrue);
-      expect(m.tier, Tier.relative);
-      expect(m.value!, isNotEmpty);
-      final ev = m.value!.first;
-      // The shift starts at index 8; confirmation = index 10 (3rd night).
-      expect(ev.estimatedOvulationIndex, inInclusiveRange(6, 8));
-      expect(m.note, contains('CONFIRMATION'));
-    });
-
-    test('no shift => no confirmation event', () {
-      final temp = <double?>[
-        for (var i = 0; i < 20; i++) 2000.0 + (i.isEven ? 1 : -1)
-      ];
-      final m = menstrualCoverline(
-          [for (var i = 0; i < temp.length; i++) 'd$i'], temp,
-          threshold: 1.5);
-      expect(m.value, isEmpty);
-    });
-  });
-
-  // -------------------------------------------------------------------------
   // 4. Multivariate anomaly — flags a single spiked feature, leaves normal alone.
   // -------------------------------------------------------------------------
   group('multivariateAnomaly (robust Mahalanobis complement)', () {

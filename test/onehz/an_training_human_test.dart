@@ -1,4 +1,4 @@
-// TS-11 / TS-12 / MIND-11 / WH-08 — the refusals, mostly. Each of these
+// TS-11 / TS-12 / MIND-11 — the refusals, mostly. Each of these
 // features is one sentence of output wrapped in the conditions under which it
 // must say nothing, and the abstention is the part that gets quietly deleted
 // later, so it is the part that is pinned here.
@@ -358,91 +358,4 @@ void main() {
       }
     });
   });
-
-  // -------------------------------------------------------------------------
-  group('WH-08 logged cycle lengths', () {
-    List<String> onsets(List<int> lengths) {
-      var d = DateTime.utc(2025, 1, 1);
-      final out = <String>[_fmt(d)];
-      for (final l in lengths) {
-        d = d.add(Duration(days: l));
-        out.add(_fmt(d));
-      }
-      return out;
-    }
-
-    test('differences consecutive onsets and carries the criterion numbers',
-        () {
-      final m = cycleLengthSeries(onsets(List<int>.filled(13, 28)));
-      expect(m.present, isTrue);
-      expect(m.value!.lengthsDays, everyElement(28));
-      expect(m.value!.maxConsecutiveDifferenceDays, 0);
-      final j = m.value!.toJson();
-      expect(j['difference_criterion_days'], 7);
-      expect(j['long_interval_criterion_days'], 60);
-    });
-
-    test('emits NO verdict text and no stage vocabulary', () {
-      final m = cycleLengthSeries(
-          onsets([28, 35, 26, 41, 27, 30, 45, 25, 33, 29, 38, 26, 31]));
-      final blob = '${m.note} ${m.value!.toJson()}'.toLowerCase();
-      for (final word in [
-        'menopause',
-        'perimenopause',
-        'transition',
-        'stage',
-        'early',
-        'late',
-        'premature',
-      ]) {
-        expect(blob.contains(word), isFalse, reason: word);
-      }
-      expect(m.note, contains('clinician'));
-    });
-
-    test('REFUSES on a hole — a missed log and a long interval are identical',
-        () {
-      final m = cycleLengthSeries(
-          onsets([28, 28, 28, 120, 28, 28, 28, 28, 28, 28, 28, 28, 28]));
-      expect(m.present, isFalse);
-      expect(m.note, contains('log_has_holes'));
-    });
-
-    test('refuses under a long history', () {
-      final m = cycleLengthSeries(onsets(List<int>.filled(4, 28)));
-      expect(m.present, isFalse);
-      expect(m.note, contains('need_baseline'));
-    });
-
-    test('a 60-day interval is charted, not judged', () {
-      final m = cycleLengthSeries(
-          onsets([28, 28, 60, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28]));
-      expect(m.present, isTrue);
-      expect(m.value!.longestIntervalDays, 60);
-      expect(m.value!.maxConsecutiveDifferenceDays, 32);
-    });
-
-    test('refuses next-day duplicate onsets instead of charting a 1-day cycle',
-        () {
-      final m = cycleLengthSeries(
-          onsets([1, 27, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28]));
-      expect(m.present, isFalse);
-      expect(m.note, contains('log_has_duplicates:intervals_under_10d=1'));
-    });
-
-    test('an interval past the long-interval criterion is a hole, not a bar',
-        () {
-      // 75 days: under the old 90-day cutoff this was charted and met the
-      // 60-day criterion on its own, while the app's cycle screen refused the
-      // same log. One rule, one threshold.
-      final m = cycleLengthSeries(
-          onsets([28, 28, 75, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28]));
-      expect(m.present, isFalse);
-      expect(m.note, contains('log_has_holes:intervals_over_60d=1'));
-      expect(cycleLengthImplausibleGapDays, cycleLongIntervalCriterionDays);
-    });
-  });
 }
-
-String _fmt(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}'
-    '-${d.day.toString().padLeft(2, '0')}';

@@ -339,7 +339,6 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
       'lib/src/onehz/incremental_core.dart',
       'lib/src/onehz/wellness/anomaly.dart',
       'lib/src/onehz/wellness/changepoint.dart',
-      'lib/src/onehz/wellness/cycle_lengths.dart',
       'lib/src/onehz/wellness/readiness_composite.dart',
       'lib/src/onehz/wellness/temp_circadian.dart',
       'lib/src/onehz/wellness/temp_health.dart',
@@ -480,7 +479,6 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
       'roughNight',
       'sessionMorningEffects',
       'weekdayEffect',
-      'cycleLengthSeries',
     ],
     deps: ['found.core', 'found.baseline_ewma'],
     files: [
@@ -489,7 +487,18 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
       'lib/src/onehz/human/event_detection.dart',
       'lib/src/onehz/human/session_cost.dart',
       'lib/src/onehz/human/weekday_effect.dart',
-      'lib/src/onehz/wellness/cycle_lengths.dart',
+    ],
+  ),
+  GroupDecl(
+    id: 'body.cycle',
+    kind: GroupKind.algorithm,
+    counter: 1,
+    members: ['CycleView', 'CycleBelief', 'cycleRiseEvidence'],
+    api: ['CycleLog', 'cycleTestEvidence'],
+    deps: ['found.core'],
+    files: [
+      'lib/src/onehz/wellness/cycle_engine.dart',
+      'lib/src/onehz/wellness/cycle_rise.dart',
     ],
   ),
 ]);
