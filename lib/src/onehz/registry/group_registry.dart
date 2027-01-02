@@ -137,7 +137,7 @@ const GroupRegistry kAnalyticsGroupRegistry = GroupRegistry(1, <GroupDecl>[
   GroupDecl(
     id: 'sleep.stage',
     kind: GroupKind.algorithm,
-    counter: 7, // 7: an awakening over 90 min in a typed window is wake
+    counter: 8, // 8: the night's opening stretch is wake while the band reports WAKE
     members: ['segmentSleep', 'stageMinuteRanges', 'cardioStager'],
     api: [
       'resetCardioObservations',

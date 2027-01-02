@@ -286,6 +286,11 @@ class SleepSegmentation {
   /// `window.offsetMs ~/ 1000 + bandOffsetTrimSec`.
   final int? bandOffsetTrimSec;
 
+  /// Seconds from the start of the window staged wake because the band still
+  /// reported WAKE; null when the rule did not apply. The window is unchanged:
+  /// the wearer was in bed.
+  final int? bandAwakeLeadSec;
+
   const SleepSegmentation({
     required this.window,
     required this.stages,
@@ -305,6 +310,7 @@ class SleepSegmentation {
     required this.confidence,
     this.absenceReason,
     this.bandOffsetTrimSec,
+    this.bandAwakeLeadSec,
   });
 
   /// Honest "no qualifying sleep" result — all figures null, confidence 0.
@@ -383,6 +389,7 @@ class SleepSegmentation {
   Map<String, dynamic> toJson() => {
         'window': window?.toJson(),
         if (bandOffsetTrimSec != null) 'band_offset_trim_sec': bandOffsetTrimSec,
+        if (bandAwakeLeadSec != null) 'band_awake_lead_sec': bandAwakeLeadSec,
         'tst_sec': tstSec,
         'waso_sec': wasoSec,
         'in_bed_sec': inBedSec,
@@ -440,8 +447,9 @@ SleepSegmentation segmentSleep(
 
   /// Optional Gen5/MG band envelope, POSITIONAL 1:1 with [accel] (0 wake,
   /// 1 still, 2 sleep, 3 up; anything else absent). AUTO path only: may END the
-  /// chosen night at the band's last SLEEP (see band_offset.dart). Never
-  /// creates, extends or stages a night. (AdvancedSleepStager.detectSleep takes
+  /// chosen night at the band's last SLEEP, and may stage its opening stretch
+  /// as wake while the band reports WAKE (see band_offset.dart). Never creates
+  /// or extends a night, never stages sleep. (AdvancedSleepStager.detectSleep takes
   /// the same signal as [ts,state] pairs; not forwarded here.)
   List<int>? bandSleepState,
 
@@ -513,6 +521,10 @@ SleepSegmentation segmentSleep(
         RrTs((rrTsMs[i] / 1000.0).round(), rrMs[i], tsMs: rrTsMs[i])
   ];
 
+  final tsSec = [for (final a in trimmedAccel) a.tsMs ~/ 1000];
+  final band = bandSleepState != null && bandSleepState.length >= n
+      ? bandSleepState.sublist(0, n)
+      : null;
   _SleepGroup? chosen;
   if (forcedWindow != null) {
     final onsetSec = forcedWindow.onsetSec;
@@ -546,24 +558,38 @@ SleepSegmentation segmentSleep(
       // caller can tell a deferral from an empty slice.
       if (groups.isEmpty) return SleepSegmentation.unfinishedNight;
     }
+    if (band != null) {
+      // Before the choice, so lying awake does not win it over the real sleep.
+      groups = [
+        for (final g in groups)
+          g.withAwakeLead(bandAwakeLeadSec(
+              startSec: g.start,
+              endSec: g.end,
+              tsSec: tsSec,
+              bandState: band))
+      ];
+    }
     chosen = _pickMainSleepGroup(
-      groups,
+      // One under the 3 h in-bed floor below would win only to be refused,
+      // taking the real night with it.
+      [
+        for (final g in groups)
+          if (g.end - g.start >= _minQualifyingSleepSec) g
+      ],
       tzAt,
       habitualMidsleepSec: habitualMidsleepSec,
     );
   }
   if (chosen == null) return SleepSegmentation.absent;
 
-  final tsSec = [for (final a in trimmedAccel) a.tsMs ~/ 1000];
+  final awakeLeadSec = chosen.awakeLeadSec;
   int? bandOffsetTrimSec;
-  if (forcedWindow == null &&
-      bandSleepState != null &&
-      bandSleepState.length >= n) {
+  if (forcedWindow == null && band != null) {
     final trimmedEnd = bandTrimmedOffsetSec(
       startSec: chosen.start,
       endSec: chosen.end,
       tsSec: tsSec,
-      bandState: bandSleepState.sublist(0, n),
+      bandState: band,
       minNightSec: _minQualifyingSleepSec,
     );
     if (trimmedEnd != null) {
@@ -627,6 +653,11 @@ SleepSegmentation segmentSleep(
         stages4[i] = seg.stage;
       }
     }
+  }
+  // Lying still reads as light sleep to the stager, which needs movement to
+  // call wake. A second it abstained on stays unobserved.
+  for (var i = 0; i < (awakeLeadSec ?? 0); i++) {
+    if (stages4[i] != 'unobserved') stages4[i] = 'wake';
   }
   // Stamped LAST: an unobserved second has no stage, whatever a staging segment
   // spanning the hole happened to claim. A second the stager left unstaged
@@ -788,6 +819,7 @@ SleepSegmentation segmentSleep(
     longestSleepRunSec: longestSleepRun,
     confidence: conf,
     bandOffsetTrimSec: bandOffsetTrimSec,
+    bandAwakeLeadSec: awakeLeadSec,
   );
 }
 
@@ -796,6 +828,9 @@ class _SleepGroup {
   final int start;
   final int end;
   final double asleepMin;
+
+  /// See [SleepSegmentation.bandAwakeLeadSec].
+  final int? awakeLeadSec;
 
   /// The group's circadian centre: the midpoint of its ACTUAL SPAN. This is
   /// what a midsleep anchor is defined against (the middle of the sleep period,
@@ -808,7 +843,28 @@ class _SleepGroup {
     required this.start,
     required this.end,
     required this.asleepMin,
+    this.awakeLeadSec,
   });
+
+  /// This group with its first [leadSec] seconds awake, so not asleep.
+  _SleepGroup withAwakeLead(int? leadSec) {
+    if (leadSec == null) return this;
+    var sleepSec = 0;
+    for (final s in sessions) {
+      for (final g in s.stages) {
+        if (g.stage == 'wake' || g.stage == 'unobserved') continue;
+        sleepSec += math.max(0,
+            math.min(g.end, start + leadSec) - math.max(g.start, start));
+      }
+    }
+    return _SleepGroup(
+      sessions: sessions,
+      start: start,
+      end: end,
+      asleepMin: math.max(0, asleepMin - sleepSec / 60.0),
+      awakeLeadSec: leadSec,
+    );
+  }
 }
 
 /// Whether [next] continues the chain [before] (ending at [beforeEnd]) — the

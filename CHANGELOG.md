@@ -16,6 +16,17 @@
   in; edge needs a `kAlgoVersion` bump when it does.
 
 ### Changed
+- `segmentSleep`: when the band's own flag still reports WAKE at the start of
+  the night, that stretch is staged wake instead of light sleep, less ten
+  minutes for the band's lag (`bandAwakeLeadSec`, `band_awake_lead_sec`). The
+  window does not move, but the stretch no longer counts as sleep when the main
+  night is chosen. A sleep under the 3 h in-bed floor can no longer be chosen
+  over one that passes it, which left the day with no night at all. **Output
+  change:** nights with `bandSleepState` and at least 20 minutes of opening WAKE
+  lose sleep time and efficiency, and a night lost to that floor, with or
+  without `bandSleepState`, is now reported. ESTIMATE:
+  not checked against labelled nights. `sleep.stage` moves to counter 8. Needs a
+  `kAlgoVersion` bump in edge.
 - `segmentSleep` with a `forcedWindow` (a typed or confirmed night): an
   awakening longer than 90 min between two sleeps is wake. The rolling heart
   rate reference inside it was the awake heart rate, so most of it was scored
