@@ -162,7 +162,28 @@ void main() {
     expect(walk(14), isEmpty);
     expect(walk(15).single.avgBpm, 95);
 
-    // Bursts after the walk do not count towards its minutes.
+    // Many readings in the same ten minutes still cover only ten.
+    expect(
+        autoDetectWalks(
+          minuteTs: [for (var i = 0; i < 30; i++) _t0 + i * 60],
+          minuteSteps: _min(30, 110),
+          hrTs: [for (var s = 0; s < 600; s++) _t0 + s],
+          hrBpm: List.filled(600, 95),
+        ).value,
+        isEmpty);
+  });
+
+  test('average and peak come from every reading of the walk', () {
+    final w = autoDetectWalks(
+      minuteTs: [for (var i = 0; i < 30; i++) _t0 + i * 60],
+      minuteSteps: _min(30, 110),
+      hrTs: [for (var i = 0; i < 30; i++) _t0 + i * 60],
+      hrBpm: [for (var i = 0; i < 30; i++) i == 12 ? 120 : 90 + i % 3],
+    ).value!.single;
+    expect((w.avgBpm, w.peakBpm), (92, 120)); // 2760 / 30
+  });
+
+  test('bursts after a walk do not count towards its heart rate', () {
     final steps = [
       ..._min(40, 115),
       for (var i = 0; i < 30; i++) ...[0, 0, 110],
