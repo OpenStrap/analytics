@@ -170,6 +170,15 @@ void main() {
       expect(of((s) => 50 + (s - 6 * 3600).abs() / 1800), closeTo(2, 0.1));
     });
 
+    test('single seconds in a gap are not the low', () {
+      const stray = {21600, 21900, 22200, 22500};
+      expect(
+          of((s) => s >= 5 * 3600 && s < 7 * 3600
+              ? (stray.contains(s) ? 40 : 0)
+              : 50 + (s - 3 * 3600).abs() / 1800),
+          closeTo(5, 0.1));
+    });
+
     test('a few beats alone in a gap are not the low', () {
       expect(
           of((s) => s > 5 * 3600 && s < 7 * 3600

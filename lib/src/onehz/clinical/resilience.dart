@@ -322,7 +322,11 @@ double? settledHours({
     seen.add(t);
   }
   if (seen.isEmpty || seen.length < 0.6 * (wakeSec - onsetSec)) return null;
-  final mid = {for (final e in bins.entries) e.key: median(e.value)!};
+  // A block needs a minute of readings: a few stray seconds are not a low.
+  final mid = {
+    for (final e in bins.entries)
+      if (e.value.length >= 60) e.key: median(e.value)!,
+  };
   int? low;
   var lowest = double.infinity;
   for (final k in mid.keys.toList()..sort()) {
