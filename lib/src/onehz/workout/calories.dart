@@ -323,6 +323,34 @@ class Calories {
     return (1.811 + 0.02014 * c + 7.427e-4 * c * c) / 3.5;
   }
 
+  /// The MET above which a minute counts as activity, and from which its
+  /// active energy is measured: activity energy accumulates above 1.5 MET
+  /// (Kristiansson et al. 2023, on the Oura ring; the sedentary cut-point of
+  /// the Sedentary Behavior Research Network, 2012).
+  static const double activeMetFloor = 1.5;
+
+  /// The share of [metPerMin] that is activity, in MET-minutes: the sum of
+  /// what each minute has above [activeMetFloor]. Rest adds nothing, and
+  /// neither does a value that is not a number: it is no reading.
+  static double activeMetMinutes(Iterable<double> metPerMin) => metPerMin.fold(
+      0.0,
+      (s, m) => m.isFinite && m > activeMetFloor ? s + m - activeMetFloor : s);
+
+  /// Active energy (kcal) of [activeMetMinutes] for a [weightKg] wearer, off a
+  /// device's own per-minute MET. 1 MET is 3.5 ml O2/kg/min at 5 kcal per
+  /// litre (ACSM), so 0.0175 kcal/kg per MET-minute; nothing is fitted. Null
+  /// without a plausible weight, never a default one, and for a total that is
+  /// negative or not a number.
+  static double? activeKcalFromMetMinutes(
+          double activeMetMinutes, double? weightKg) =>
+      weightKg == null ||
+              !weightKg.isFinite ||
+              weightKg <= 0 ||
+              !activeMetMinutes.isFinite ||
+              activeMetMinutes < 0
+          ? null
+          : activeMetMinutes * 0.0175 * weightKg;
+
   /// [cadenceSpmPerMin], when given, must be index-aligned with [hrPerMin]
   /// (one entry per minute; null = no measured cadence that minute — which is
   /// most minutes: the pedometer that can resolve gait only runs while the
