@@ -143,7 +143,7 @@ assertion out.
 
 ## Validation
 
-`tool/` has five harnesses that score shipped detectors against labelled corpora (or, for
+`tool/` has six harnesses that score shipped detectors against labelled corpora (or, for
 the causal stager, the one recorded night in-tree) rather than synthetic fixtures — run one
 before touching the logic it covers:
 
@@ -151,6 +151,9 @@ before touching the logic it covers:
   OxWalk (Oxford, CC BY): 39 subjects, camera-annotated heel strikes.
 - `dart run tool/stager_harness.dart <fixture.json>` — the sleep-staging decision layer
   against a PSG-labelled corpus (e.g. DREAMT), reporting Cohen's kappa.
+- `dart run tool/sleep_accel_validate.dart <unpacked sleep-accel dir>` — the stager's wake
+  calls, from raw 1 Hz signals, against PSG in the open sleep-accel dataset (31 subjects,
+  Apple Watch). Wake against sleep only: the dataset has no beat-to-beat intervals.
 - `dart run tool/nap_harness.dart <fixture.json>` — the nap detector against hand-labelled
   days.
 - `dart run tool/causal_stager_validate.dart` — replays the in-tree real night through the

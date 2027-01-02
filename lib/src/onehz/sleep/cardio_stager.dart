@@ -388,6 +388,10 @@ SleepUserProfile? cardioUserProfile;
 bool cardioWakeNeedsMotion = true;
 const int _wakeMoveMarginEpochs = 2;
 
+/// Whether short wake bouts are bridged into sleep (see [_websterRescore]). On
+/// is what ships; a switch only so an evaluation can run both in one process.
+bool cardioBridgeShortWake = true;
+
 /// When true, [cardioStager] appends one [SleepNightObservation] per run to an
 /// internal buffer. The edge sets this before a night's staging and reads the
 /// buffer with [takeCardioObservations] afterward to fold the MAIN sleep.
@@ -1380,7 +1384,7 @@ CardioStagerResult classifyCardioEpochs(
   for (var lo = 0; lo < nEpoch; lo = segOf.hi[lo]) {
     final part = stages.sublist(lo, segOf.hi[lo]);
     _modeFilterStages(part);
-    _websterRescore(part, epochSec);
+    if (cardioBridgeShortWake) _websterRescore(part, epochSec);
     sm.addAll(consolidateSleepStages(part, epochSec));
   }
   // Keep deepFlag in lockstep with the FINAL consolidated stage: the mode filter,
@@ -1685,6 +1689,13 @@ List<double> cleanBeatDiffsInWindowForTest(
 /// (real_night_cardio_stager_test, reference wake = 3 min) it raised wake from
 /// 26.0 to 41.5 min, i.e. the one-sided context is absorbing over-called wake
 /// on real data, not erasing real awakenings there.
+///
+/// What it costs was measured against PSG with `tool/sleep_accel_validate.dart`
+/// (Apple Watch signals, 13 held-out subjects): without the bridge, wake
+/// sensitivity goes 18 -> 40 % and kappa 0.20 -> 0.29, but median absolute
+/// error in wake minutes does not improve (10 -> 12), and the real WHOOP night
+/// above goes from 11 to 45 min of wake. So the bridge stays until there are
+/// band nights with a reference.
 ///
 /// The flanking-sleep CONTEXT is measured against an immutable SNAPSHOT of the
 /// hypnogram taken before the pass, not against sleep this same pass just
